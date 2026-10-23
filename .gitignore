@@ -2,9 +2,3 @@
 dist/
 .env
 .DS_Store
-/docs/ai-context/
-.mcp.json
-.claude/
-CLAUDE.md
-.vscode/settings.json
-.github/
