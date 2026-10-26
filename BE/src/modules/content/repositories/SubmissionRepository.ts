@@ -1,0 +1,47 @@
+import { prisma } from '../../../config/prisma';
+
+/**
+ * Data Access Layer for Attempt and Result (attempt_results) entities.
+ */
+export class SubmissionRepository {
+  private readonly db = prisma;
+
+  /**
+   * Persists a graded attempt together with its per-question results.
+   * @param data - Attempt header (quiz, user, score) and graded result rows.
+   * @returns The created attempt record.
+   */
+  async createAttemptWithResults(data: {
+    quizId: string;
+    userId: string;
+    score: number;
+    results: {
+      questionId: string;
+      selectedOptionId: string | null;
+      isCorrect: boolean;
+      questionOrder: number;
+    }[];
+  }) {
+    throw new Error('SubmissionRepository.createAttemptWithResults is not implemented.');
+  }
+
+  /**
+   * Returns a paginated attempt history for a user, newest first.
+   * @param userId - Learner ID.
+   * @param page - 1-based page number.
+   * @param limit - Page size.
+   * @returns The attempt rows and the total count.
+   */
+  async findAttemptsByUser(userId: string, page: number, limit: number) {
+    throw new Error('SubmissionRepository.findAttemptsByUser is not implemented.');
+  }
+
+  /**
+   * Finds an attempt with its results, questions, options and AI analysis.
+   * @param attemptId - Attempt ID.
+   * @returns The attempt record or null when not found.
+   */
+  async findAttemptById(attemptId: string) {
+    throw new Error('SubmissionRepository.findAttemptById is not implemented.');
+  }
+}
