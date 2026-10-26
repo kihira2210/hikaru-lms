@@ -3,6 +3,7 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import { authRouter, userRouter } from './modules/identity/identity.routes';
 import { orgRouter } from './modules/organization/organization.routes';
+import { contentRouter } from './modules/content/content.routes';
 
 dotenv.config();
 
@@ -39,6 +40,7 @@ app.get('/api/v1/health', (_req, res) => {
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/user', userRouter);
 app.use('/api/v1/org', orgRouter);
+app.use('/api/v1/content', contentRouter);
 
 app.listen(PORT, () => {
   console.log(`[Hikaru BE] Server running on http://localhost:${PORT}`);
