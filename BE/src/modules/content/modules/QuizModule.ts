@@ -19,22 +19,18 @@ export class QuizModule {
    * @returns The created quiz.
    */
   async createQuiz(userId: string, role: string, payload: QuizPayload) {
-    // 1. Basic permission check (simplified for now, ideally use permissionModule)
+    // 1. Basic permission check
     if (role !== 'TEACHER' && role !== 'ADMIN' && role !== 'OWNER') {
         throw new Error('Forbidden: Only instructors can create quizzes.');
     }
     
-    // 2. Data validation
+    // 2. Validate payload structure before processing
     if (!payload.title || !payload.questions || payload.questions.length === 0) {
         throw new Error('Invalid quiz payload: Missing title or questions.');
     }
 
-    // 3. Delegate to repository to persist in MySQL
-    // (Assuming quizRepository.create is implemented)
-    // return await this.quizRepository.create(payload, userId);
-    
-    // Placeholder return until Repo is fully implemented
-    return { id: "temp-id-123", ...payload, createdBy: userId };
+    // 3. Persist the quiz and its nested questions to database
+    return await this.quizRepository.createQuizWithQuestions(userId, payload);
   }
 
   /**
@@ -68,36 +64,41 @@ export class QuizModule {
    * @returns Score, question-level breakdown and related study materials.
    */
   async submitAttempt(quizId: string, userId: string, answers: AttemptAnswer[]) {
-    // 1. Fetch quiz from database (Requires QuizRepository.findById implementation)
-    // const quiz = await this.quizRepository.findById(quizId);
-    // if (!quiz) throw new Error('Quiz not found.');
+    // 1. Retrieve the quiz with its questions and correct options from DB
+    const quiz = await this.quizRepository.findQuizById(quizId);
+    if (!quiz) throw new Error('Quiz not found.');
 
-    // Mock grading logic for demonstration until DB connects
     let score = 0;
-    const totalQuestions = answers.length; // Assuming all are answered
+    
+    // 2. Iterate through the submitted answers and evaluate correctness
+    const processedResults = answers.map((ans, index) => {
+        // Find the matching question in the quiz payload
+        const question = quiz.questions.find((q: any) => q.id === ans.questionId);
+        if (!question) throw new Error(`Question ${ans.questionId} not found in quiz.`);
+        
+        // Identify the correct option for this question
+        const correctOption = question.options.find((opt: any) => opt.isAnswer);
+        
+        // Strict boolean evaluation to satisfy TypeScript interface
+        const isCorrect = !!(correctOption && correctOption.id === ans.selectedOptionId);
+        
+        if (isCorrect) score += 1;
 
-    // 2. Iterate through answers and compare with correct options
-    // This is a simplified grading simulation
-    answers.forEach((ans) => {
-        // In reality: if (ans.selectedOptionId === quiz.questions.find(q=>q.id === ans.questionId).correctOptionId)
-        // We will just mock a score calculation here
-        score += 1; 
+        return {
+            questionId: ans.questionId,
+            selectedOptionId: ans.selectedOptionId,
+            isCorrect,
+            questionOrder: question.orderIndex ?? index
+        };
     });
 
-    const attemptData = {
+    // 3. Save the attempt record along with detailed results to DB
+    return await this.submissionRepository.createAttemptWithResults({
         quizId,
         userId,
         score,
-        totalQuestions,
-        status: "COMPLETED",
-        details: answers
-    };
-
-    // 3. Persist attempt (Requires SubmissionRepository.saveAttempt implementation)
-    // await this.submissionRepository.saveAttempt(attemptData);
-
-    // 4. Return the attempt data
-    return attemptData;
+        results: processedResults
+    });
   }
 
   /**
