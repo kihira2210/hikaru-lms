@@ -22,7 +22,24 @@ export class SubmissionRepository {
       questionOrder: number;
     }[];
   }) {
-    throw new Error('SubmissionRepository.createAttemptWithResults is not implemented.');
+    return await this.db.attempt.create({
+      data: {
+        quizId: data.quizId,
+        userId: data.userId,
+        score: data.score,
+        results: {
+          create: data.results.map(r => ({
+            questionId: r.questionId,
+            selectedOptionId: r.selectedOptionId,
+            isCorrect: r.isCorrect,
+            questionOrder: r.questionOrder
+          }))
+        }
+      },
+      include: {
+        results: true
+      }
+    });
   }
 
   /**

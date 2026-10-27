@@ -14,7 +14,31 @@ export class QuizRepository {
    * @returns The created quiz record.
    */
   async createQuizWithQuestions(creatorId: string, data: QuizPayload) {
-    throw new Error('QuizRepository.createQuizWithQuestions is not implemented.');
+    return await this.db.quiz.create({
+      data: {
+        title: data.title,
+        description: data.description || '',
+        creatorId: creatorId,
+        questions: {
+          create: data.questions.map((q: any, index: number) => ({
+            content: q.content,
+            difficulty: q.difficulty,
+            orderIndex: index, // Mapped automatically for sorting
+            options: {
+              create: q.options.map((opt: any) => ({
+                content: opt.content,
+                isAnswer: opt.isAnswer
+              }))
+            }
+          }))
+        }
+      },
+      include: {
+        questions: {
+          include: { options: true }
+        }
+      }
+    });
   }
 
   /**
@@ -23,7 +47,15 @@ export class QuizRepository {
    * @returns The quiz record or null when not found.
    */
   async findQuizById(quizId: string) {
-    throw new Error('QuizRepository.findQuizById is not implemented.');
+    return await this.db.quiz.findUnique({
+      where: { id: quizId },
+      include: {
+        questions: {
+          orderBy: { orderIndex: 'asc' },
+          include: { options: true }
+        }
+      }
+    });
   }
 
   /**
