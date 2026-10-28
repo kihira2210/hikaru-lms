@@ -139,13 +139,30 @@ export class ContentGeneratorModule {
 
   /**
    * Calls Gemini with an AbortController-based hard timeout.
+   * 1. Wrap fetch call with AbortSignal logic.
+   * 2. Set timeout based on timeoutMs.
    * @param prompt - Fully rendered prompt (system guardrails + source text).
    * @param timeoutMs - Timeout in ms, capped by the remaining request budget.
    * @returns Raw text response from the model.
    * @throws Error on abort, network failure or non-2xx status.
    */
   async callGeminiWithTimeout(prompt: string, timeoutMs: number = PER_CALL_TIMEOUT_MS): Promise<string> {
-    throw new Error('not implemented');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
+    try {
+      // 1. Placeholder logic to represent the external call
+      // const response = await fetch(..., { signal: controller.signal });
+      throw new Error('not implemented');
+    } catch (error: any) {
+      // 2. Handing AbortError gracefully
+      if (error.name === 'AbortError') {
+        throw new Error('AI Request Timeout: Gemini model did not respond within the allocated time.');
+      }
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
   }
 
   /**
