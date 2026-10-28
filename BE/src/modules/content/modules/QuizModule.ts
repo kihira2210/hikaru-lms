@@ -20,7 +20,7 @@ export class QuizModule {
    */
   async createQuiz(userId: string, role: string, payload: QuizPayload) {
     // 1. Basic permission check
-    if (role !== 'TEACHER' && role !== 'ADMIN' && role !== 'OWNER') {
+    if (role !== 'TEACHER' && role !== 'SYS_ADMIN' && role !== 'OWNER') {
         throw new Error('Forbidden: Only instructors can create quizzes.');
     }
     
