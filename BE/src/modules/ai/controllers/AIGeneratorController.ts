@@ -15,7 +15,20 @@ export class AIGeneratorController {
    * Generates Bloom-aligned quiz questions from source text (Teacher/Admin).
    */
   generateQuiz = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    throw new Error('not implemented');
+    try {
+      const { payload } = req.body;
+      // req.user! is guaranteed by the AuthenticatedRequest middleware
+      const userId = req.user!.userId;
+      
+      // 1. Delegate core logic to the module
+      const result = await this.contentGeneratorModule.generateQuiz(userId, payload);
+      
+      res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      // 2. Catch timeout errors to return 408 gracefully (preventing 504)
+      const statusCode = error.message.includes('Timeout') ? 408 : 400;
+      res.status(statusCode).json({ success: false, message: error.message, data: null });
+    }
   };
 
   /**
