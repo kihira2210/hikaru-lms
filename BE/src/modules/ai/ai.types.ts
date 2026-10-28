@@ -1,0 +1,136 @@
+/**
+ * Shared DTOs for the AI Service (aligned with ai-engine-specs.md).
+ * Payload field names follow the REST contract; Modules map them to Prisma columns.
+ */
+
+/** Bloom's Taxonomy levels supported by the quiz generator. */
+export type BloomLevel = 'EASY' | 'NORMAL' | 'HARD';
+
+/** AI action types persisted in AILog.actionType. */
+export type AIActionType = 'QUIZ_GEN' | 'DISTRACTOR_GEN' | 'ATTEMPT_ANALYSIS';
+
+/** Origin of a generated item, exposing which resilience tier produced it. */
+export type GenerationSource = 'LLM_PRIMARY' | 'LLM_RETRY' | 'FALLBACK_CACHE';
+
+/** Gemini generation parameters tuned for low decoding latency. */
+export interface GeminiGenerationConfig {
+  temperature: number;
+  responseMimeType: 'application/json';
+  maxOutputTokens: number;
+}
+
+/** Payload for POST /api/v1/ai/quiz-gen. */
+export interface QuizGenRequest {
+  sourceText: string;
+  numberOfQuestions: number;
+  difficulty: BloomLevel;
+  courseId?: string;
+}
+
+/** Payload for POST /api/v1/ai/distractor. */
+export interface DistractorRequest {
+  question: string;
+  correctAnswer: string;
+  sourceText?: string;
+  numberOfDistractors?: number;
+}
+
+/** Payload for POST /api/v1/ai/analyze-attempt. */
+export interface AnalyzeAttemptRequest {
+  attemptId: string;
+}
+
+/** A semantic chunk of the source text (max 1,800 words). */
+export interface TextChunk {
+  index: number;
+  text: string;
+  wordCount: number;
+}
+
+/** A micro-batch of questions generated in parallel from one chunk. */
+export interface GenerationBatch {
+  batchIndex: number;
+  chunk: TextChunk;
+  questionCount: number;
+  difficulty: BloomLevel;
+}
+
+/** A single AI-generated multiple-choice question (strict JSON schema). */
+export interface GeneratedQuestion {
+  content: string;
+  difficulty: BloomLevel;
+  options: { content: string; isAnswer: boolean }[];
+  explanation: string;
+  evidence_quote: string;
+  source: GenerationSource;
+}
+
+/** Result of a single micro-batch after the fallback chain resolves. */
+export interface BatchResult {
+  batchIndex: number;
+  questions: GeneratedQuestion[];
+  source: GenerationSource;
+  latencyMs: number;
+  inputTokenCount: number;
+  outputTokenCount: number;
+}
+
+/** Aggregated response returned to the client for quiz generation. */
+export interface QuizGenerationResult {
+  questions: GeneratedQuestion[];
+  requestedCount: number;
+  generatedCount: number;
+  usedFallback: boolean;
+  latencyMs: number;
+}
+
+/** Response for POST /api/v1/ai/distractor. */
+export interface DistractorResult {
+  distractors: string[];
+  source: GenerationSource;
+}
+
+/** A diagnosed knowledge gap mapped to existing course materials. */
+export interface KnowledgeGap {
+  concept: string;
+  description: string;
+  relatedMaterialIds: string[];
+}
+
+/** Response for POST /api/v1/ai/analyze-attempt. */
+export interface AttemptAnalysisResult {
+  knowledge_gaps: KnowledgeGap[];
+  practiceQuestions: GeneratedQuestion[];
+  source: GenerationSource;
+}
+
+/** Outcome of post-generation validation (validateGeneratedContent). */
+export interface ValidationReport {
+  validItems: GeneratedQuestion[];
+  rejectedCount: number;
+  errors: string[];
+}
+
+/** Snapshot of a user's AI quota for GET /api/v1/ai/quota. */
+export interface QuotaStatus {
+  dailyRequestLimit: number;
+  requestsUsedToday: number;
+  monthlyTokenLimit: number;
+  tokensUsedThisMonth: number;
+  isBlocked: boolean;
+  lastResetDate: Date;
+}
+
+/** Telemetry entry written to AILog after every LLM invocation. */
+export interface UsageLogEntry {
+  userId: string;
+  actionType: AIActionType;
+  inputSummary?: string;
+  inputTokenCount: number;
+  outputTokenCount: number;
+  estimatedCost?: number;
+  isSuccess: boolean;
+  errorMessage?: string;
+  providerModel: string;
+  clientIp?: string;
+}

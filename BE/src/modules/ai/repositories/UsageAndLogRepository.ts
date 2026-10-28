@@ -1,0 +1,56 @@
+import { prisma } from '../../../config/prisma';
+import { UsageLogEntry } from '../ai.types';
+
+/**
+ * Data Access Layer for UserQuota (user_quotas) and AILog (ai_logs) entities.
+ */
+export class UsageAndLogRepository {
+  private readonly db = prisma;
+
+  /**
+   * Finds the quota record of a user.
+   * @param userId - Authenticated user ID.
+   * @returns The quota record, or null if none exists yet.
+   */
+  async findQuotaByUserId(userId: string) {
+    throw new Error('not implemented');
+  }
+
+  /**
+   * Creates a quota record with default limits for a user.
+   * @param userId - Authenticated user ID.
+   * @returns The created quota record.
+   */
+  async createDefaultQuota(userId: string) {
+    throw new Error('not implemented');
+  }
+
+  /**
+   * Atomically increments the daily request counter and monthly token counter.
+   * @param userId - Authenticated user ID.
+   * @param tokensUsed - Total input + output tokens consumed by the call.
+   * @returns The updated quota record.
+   */
+  async incrementUsage(userId: string, tokensUsed: number) {
+    throw new Error('not implemented');
+  }
+
+  /**
+   * Resets the daily request counter (and monthly tokens on a new month).
+   * @param userId - Authenticated user ID.
+   * @param resetMonthlyTokens - Whether the monthly token counter is also reset.
+   * @returns The updated quota record.
+   */
+  async resetCounters(userId: string, resetMonthlyTokens: boolean) {
+    throw new Error('not implemented');
+  }
+
+  /**
+   * Persists a telemetry row into AILog.
+   * @param entry - Usage metrics and outcome of one LLM invocation.
+   * @returns The created log record.
+   */
+  async createLog(entry: UsageLogEntry) {
+    throw new Error('not implemented');
+  }
+}
