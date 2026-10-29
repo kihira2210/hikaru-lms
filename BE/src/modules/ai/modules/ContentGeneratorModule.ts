@@ -94,12 +94,34 @@ export class ContentGeneratorModule {
 
   /**
    * Strips boilerplate and splits text into semantic chunks.
+   * 1. Normalize whitespace and clean up empty lines.
+   * 2. Split the document into an array of words.
+   * 3. Group words into bounded chunks based on maxWords.
    * @param sourceText - Raw lecture or document text.
    * @param maxWords - Maximum words per chunk (defaults to MAX_CHUNK_WORDS).
    * @returns Ordered list of chunks.
    */
   chunkSourceText(sourceText: string, maxWords: number = MAX_CHUNK_WORDS): TextChunk[] {
-    throw new Error('not implemented');
+    // 1. Normalize whitespace
+    const normalizedText = sourceText.replace(/\s+/g, ' ').trim();
+    if (!normalizedText) return [];
+
+    // 2. Split text into words
+    const words = normalizedText.split(' ');
+    const chunks: TextChunk[] = [];
+    let currentOrder = 0;
+
+    // 3. Slice words into designated chunk boundaries
+    for (let i = 0; i < words.length; i += maxWords) {
+      const chunkWords = words.slice(i, i + maxWords);
+      chunks.push({
+        index: currentOrder++, // Đã đổi từ orderIndex thành index để khớp với ai.types.ts
+        text: chunkWords.join(' '), // Đã đổi từ content thành text
+        wordCount: chunkWords.length,
+      });
+    }
+
+    return chunks;
   }
 
   /**
