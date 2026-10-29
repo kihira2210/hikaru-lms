@@ -1,3 +1,4 @@
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { UsageAndLogModule } from './UsageAndLogModule';
 import {
   AnalyzeAttemptRequest,
@@ -161,8 +162,9 @@ export class ContentGeneratorModule {
 
   /**
    * Calls Gemini with an AbortController-based hard timeout.
-   * 1. Wrap fetch call with AbortSignal logic.
-   * 2. Set timeout based on timeoutMs.
+   * 1. Initialize GoogleGenerativeAI client with environment API key.
+   * 2. Wrap the API request in an AbortSignal logic.
+   * 3. Execute generation and return raw text.
    * @param prompt - Fully rendered prompt (system guardrails + source text).
    * @param timeoutMs - Timeout in ms, capped by the remaining request budget.
    * @returns Raw text response from the model.
@@ -173,12 +175,25 @@ export class ContentGeneratorModule {
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      // 1. Placeholder logic to represent the external call
-      // const response = await fetch(..., { signal: controller.signal });
-      throw new Error('not implemented');
+      // 1. Instantiate the real Gemini SDK client
+      const apiKey = process.env.GEMINI_API_KEY || '';
+      if (!apiKey) throw new Error('GEMINI_API_KEY is missing in environment variables.');
+      
+      const genAI = new GoogleGenerativeAI(apiKey);
+      const model = genAI.getGenerativeModel({ 
+        model: GEMINI_MODEL,
+        generationConfig: GENERATION_CONFIG 
+      });
+
+      // 2. Execute call with AbortSignal passed into request options
+      const result = await model.generateContent({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      }, { signal: controller.signal });
+
+      return result.response.text();
     } catch (error: any) {
-      // 2. Handing AbortError gracefully
-      if (error.name === 'AbortError') {
+      // 3. Handle AbortError gracefully to trigger Tier 2 fallback logic later
+      if (error.name === 'AbortError' || error.message?.includes('abort')) {
         throw new Error('AI Request Timeout: Gemini model did not respond within the allocated time.');
       }
       throw error;
