@@ -127,24 +127,81 @@ export class ContentGeneratorModule {
 
   /**
    * Distributes the requested question count across chunks in micro-batches.
+   * 1. Calculate how many questions to generate per chunk based on total text size.
+   * 2. Map each chunk into a GenerationBatch object.
+   * 3. Handle edge cases where requested questions exceed total chunks.
    * @param chunks - Semantic chunks of the source text.
    * @param totalQuestions - Number of questions requested by the user.
    * @param difficulty - Bloom level applied to every batch.
    * @returns Micro-batches of at most MAX_QUESTIONS_PER_BATCH questions.
    */
   planMicroBatches(chunks: TextChunk[], totalQuestions: number, difficulty: GenerationBatch['difficulty']): GenerationBatch[] {
-    throw new Error('not implemented');
+    // 1. Basic validation
+    if (!chunks.length) return [];
+    
+    const batches: GenerationBatch[] = [];
+    
+    // 2. Base distribution calculation
+    const baseQuestionsPerChunk = Math.floor(totalQuestions / chunks.length);
+    let remainingQuestions = totalQuestions % chunks.length;
+
+    // 3. Map chunks to batches
+    chunks.forEach((chunk, index) => {
+      let qCount = baseQuestionsPerChunk;
+      
+      // Distribute the remainder evenly across the first few chunks
+      if (remainingQuestions > 0) {
+        qCount++;
+        remainingQuestions--;
+      }
+
+      // Enforce the max questions per batch limit
+      if (qCount > MAX_QUESTIONS_PER_BATCH) {
+        qCount = MAX_QUESTIONS_PER_BATCH;
+      }
+
+      if (qCount > 0) {
+        batches.push({
+          batchIndex: index,
+          chunk: chunk,
+          questionCount: qCount,
+          difficulty: difficulty
+        });
+      }
+    });
+
+    return batches;
   }
 
   /**
    * Executes all micro-batches concurrently with Promise.allSettled so one
    * failing batch never rejects the whole request.
+   * 1. Map each batch to a callWithFallback promise.
+   * 2. Execute all promises concurrently using Promise.allSettled.
+   * 3. Filter and extract successfully fulfilled batch results.
    * @param batches - Planned micro-batches.
    * @param deadline - Absolute epoch (ms) after which no new call may start.
    * @returns Settled results of every batch.
    */
   async runBatchesInParallel(batches: GenerationBatch[], deadline: number): Promise<BatchResult[]> {
-    throw new Error('not implemented');
+    // 1. Map each batch to its execution promise
+    const batchPromises = batches.map(batch => this.callWithFallback(batch, deadline));
+
+    // 2. Execute concurrently without short-circuiting on individual failures
+    const settledResults = await Promise.allSettled(batchPromises);
+
+    const successfulResults: BatchResult[] = [];
+
+    // 3. Filter out rejections and keep fulfilled results
+    settledResults.forEach(result => {
+      if (result.status === 'fulfilled') {
+        successfulResults.push(result.value);
+      } else {
+        console.warn('[AI Engine] A micro-batch failed to generate:', result.reason);
+      }
+    });
+
+    return successfulResults;
   }
 
   /**
