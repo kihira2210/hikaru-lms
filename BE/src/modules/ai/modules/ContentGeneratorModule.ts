@@ -16,13 +16,13 @@ import {
 } from '../ai.types';
 
 /** Primary LLM model used for all generation calls. */
-export const GEMINI_MODEL = 'gemini-2.5-flash';
+export const GEMINI_MODEL = 'gemini-3.8-flash';
 
 /** Hard upper bound for one whole HTTP request (well below gateway timeouts). */
 export const REQUEST_BUDGET_MS = 30_000;
 
 /** Hard timeout for a single Gemini call, enforced via AbortController. */
-export const PER_CALL_TIMEOUT_MS = 8_000;
+export const PER_CALL_TIMEOUT_MS = 20_000;
 
 /** Maximum words per semantic chunk (~2,400 tokens). */
 export const MAX_CHUNK_WORDS = 1_800;
