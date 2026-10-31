@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import { authRouter, userRouter } from './modules/identity/identity.routes';
 import { orgRouter } from './modules/organization/organization.routes';
 import { contentRouter } from './modules/content/content.routes';
+import { aiRouter } from './modules/ai/ai.routes';
 
 dotenv.config();
 
@@ -41,6 +42,7 @@ app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/user', userRouter);
 app.use('/api/v1/org', orgRouter);
 app.use('/api/v1/content', contentRouter);
+app.use('/api/v1/ai', aiRouter);
 
 app.listen(PORT, () => {
   console.log(`[Hikaru BE] Server running on http://localhost:${PORT}`);
