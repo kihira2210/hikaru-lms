@@ -16,7 +16,7 @@ import {
 } from '../ai.types';
 
 /** Primary LLM model used for all generation calls. */
-export const GEMINI_MODEL = 'gemini-3.8-flash';
+export const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 
 /** Hard upper bound for one whole HTTP request (well below gateway timeouts). */
 export const REQUEST_BUDGET_MS = 30_000;
@@ -113,31 +113,56 @@ export class ContentGeneratorModule {
   }
 
   /**
-   * Strips boilerplate and splits text into semantic chunks.
-   * 1. Normalize whitespace and clean up empty lines.
-   * 2. Split the document into an array of words.
-   * 3. Group words into bounded chunks based on maxWords.
+   * Strips boilerplate and splits text into semantic chunks with overlap.
    * @param sourceText - Raw lecture or document text.
    * @param maxWords - Maximum words per chunk (defaults to MAX_CHUNK_WORDS).
-   * @returns Ordered list of chunks.
+   * @returns Ordered list of semantic chunks.
    */
   chunkSourceText(sourceText: string, maxWords: number = MAX_CHUNK_WORDS): TextChunk[] {
-    // 1. Normalize whitespace
     const normalizedText = sourceText.replace(/\s+/g, ' ').trim();
     if (!normalizedText) return [];
 
-    // 2. Split text into words
-    const words = normalizedText.split(' ');
     const chunks: TextChunk[] = [];
-    let currentOrder = 0;
+    // 1. Semantic split by sentences (matching ., !, or ? followed by a space)
+    const sentences = normalizedText.split(/(?<=[.?!])\s+/);
+    
+    let currentChunkSentences: string[] = [];
+    let currentWordCount = 0;
+    let index = 0;
+    const OVERLAP_SENTENCES = 1;
 
-    // 3. Slice words into designated chunk boundaries
-    for (let i = 0; i < words.length; i += maxWords) {
-      const chunkWords = words.slice(i, i + maxWords);
+    // 2. Build chunks by iterating through sentences
+    for (let i = 0; i < sentences.length; i++) {
+      const sentence = sentences[i].trim();
+      if (!sentence) continue;
+      
+      const wordsInSentence = sentence.split(' ').length;
+
+      // 3. Close the current chunk if adding the next sentence exceeds the limit
+      if (currentWordCount + wordsInSentence > maxWords && currentChunkSentences.length > 0) {
+        chunks.push({
+          index: index++,
+          text: currentChunkSentences.join(' '),
+          wordCount: currentWordCount,
+        });
+        
+        // 4. Initialize the next chunk with an overlap from the previous one
+        const overlap = currentChunkSentences.slice(-OVERLAP_SENTENCES);
+        currentChunkSentences = [...overlap, sentence];
+        currentWordCount = overlap.join(' ').split(' ').length + wordsInSentence;
+      } else {
+        // 5. Accumulate sentence into the current chunk
+        currentChunkSentences.push(sentence);
+        currentWordCount += wordsInSentence;
+      }
+    }
+
+    // 6. Push the final chunk if it contains any sentences
+    if (currentChunkSentences.length > 0) {
       chunks.push({
-        index: currentOrder++, // Đã đổi từ orderIndex thành index để khớp với ai.types.ts
-        text: chunkWords.join(' '), // Đã đổi từ content thành text
-        wordCount: chunkWords.length,
+        index: index++,
+        text: currentChunkSentences.join(' '),
+        wordCount: currentWordCount,
       });
     }
 
@@ -225,57 +250,59 @@ export class ContentGeneratorModule {
 
   /**
    * Runs one batch through the 3-tier fallback chain.
-   * 1. Tier 1: gemini-2.5-flash with the full chunk and strict JSON schema.
-   * 2. Tier 2: one fast retry with a compressed context (RETRY_CONTEXT_WORDS) on timeout/429/503.
-   * 3. Tier 3: cached or rule-based questions flagged with source FALLBACK_CACHE.
    * @param batch - Micro-batch to generate.
    * @param deadline - Absolute epoch (ms) bounding the whole request.
    * @returns The batch result from the first tier that succeeds.
    */
   async callWithFallback(batch: GenerationBatch, deadline: number): Promise<BatchResult> {
+    // 1. Calculate remaining time and enforce the hard deadline
     const timeRemaining = deadline - Date.now();
     if (timeRemaining <= 0) throw new Error('Request deadline exceeded before calling AI.');
 
-    // 1. Build prompt for Tier 1
+    // 2. Build the strict prompt for Tier 1 LLM generation
     const prompt = `Generate exactly ${batch.questionCount} multiple-choice questions at ${batch.difficulty} difficulty based on this text:\n\n"${batch.chunk.text}"\n\nOutput STRICTLY as a JSON array of objects with fields: content, difficulty, options (array of {content, isAnswer}), explanation, and evidence_quote. Do not include markdown formatting.`;
 
     try {
-      // 2. Execute Tier 1 Call
-      const rawResponse = await this.callGeminiWithTimeout(prompt, Math.min(timeRemaining, PER_CALL_TIMEOUT_MS));
+      // 3. Execute the Tier 1 call with timeout protection
+      const startTime = Date.now();
+      const geminiResult = await this.callGeminiWithTimeout(prompt, Math.min(timeRemaining, PER_CALL_TIMEOUT_MS));
       
-      // 3. Sanitize and parse JSON
-      const parsedQuestions = this.sanitizeJsonResponse(rawResponse) as GeneratedQuestion[];
+      // 4. Sanitize and parse the JSON response
+      const parsedQuestions = this.sanitizeJsonResponse(geminiResult.text) as GeneratedQuestion[];
       
+      // 5. Calculate latency and log token usage telemetry
+      const latencyMs = Date.now() - startTime;
+      console.log(`[AI Engine - Batch ${batch.batchIndex}] Latency: ${latencyMs}ms | Input Tokens: ${geminiResult.inputTokens} | Output Tokens: ${geminiResult.outputTokens}`);
+
+      // 6. Return the successfully generated batch result
       return {
         batchIndex: batch.batchIndex,
         questions: parsedQuestions.map(q => ({ ...q, source: 'LLM_PRIMARY' })),
         source: 'LLM_PRIMARY',
-        latencyMs: 0,
-        inputTokenCount: 0,
-        outputTokenCount: 0
+        latencyMs: latencyMs,
+        inputTokenCount: geminiResult.inputTokens,
+        outputTokenCount: geminiResult.outputTokens
       };
     } catch (error) {
-      // TODO: Implement Tier 2 and Tier 3 logic here. For now, bubble up the error to runBatchesInParallel.
+      // 7. Bubble up the error (Tier 2 and Tier 3 logic will be implemented here later)
       throw error;
     }
   }
 
   /**
-   * Calls Gemini with an AbortController-based hard timeout.
-   * 1. Initialize GoogleGenerativeAI client with environment API key.
-   * 2. Wrap the API request in an AbortSignal logic.
-   * 3. Execute generation and return raw text.
+   * Calls Gemini with an AbortController-based hard timeout and tracks token usage.
    * @param prompt - Fully rendered prompt (system guardrails + source text).
    * @param timeoutMs - Timeout in ms, capped by the remaining request budget.
-   * @returns Raw text response from the model.
+   * @returns Raw text response and token counts.
    * @throws Error on abort, network failure or non-2xx status.
    */
-  async callGeminiWithTimeout(prompt: string, timeoutMs: number = PER_CALL_TIMEOUT_MS): Promise<string> {
+  async callGeminiWithTimeout(prompt: string, timeoutMs: number = PER_CALL_TIMEOUT_MS): Promise<{text: string, inputTokens: number, outputTokens: number}> {
+    // 1. Initialize AbortController and set a hard timeout
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      // 1. Instantiate the real Gemini SDK client
+      // 2. Instantiate the real Gemini SDK client
       const apiKey = process.env.GEMINI_API_KEY || '';
       if (!apiKey) throw new Error('GEMINI_API_KEY is missing in environment variables.');
       
@@ -285,19 +312,25 @@ export class ContentGeneratorModule {
         generationConfig: GENERATION_CONFIG 
       });
 
-      // 2. Execute call with AbortSignal passed into request options
+      // 3. Execute generation with the abort signal
       const result = await model.generateContent({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
       }, { signal: controller.signal });
 
-      return result.response.text();
+      // 4. Return the raw text and extract token usage metadata
+      return {
+        text: result.response.text(),
+        inputTokens: result.response.usageMetadata?.promptTokenCount || 0,
+        outputTokens: result.response.usageMetadata?.candidatesTokenCount || 0,
+      };
     } catch (error: any) {
-      // 3. Handle AbortError gracefully to trigger Tier 2 fallback logic later
+      // 5. Handle AbortError gracefully to trigger fallback logic later
       if (error.name === 'AbortError' || error.message?.includes('abort')) {
         throw new Error('AI Request Timeout: Gemini model did not respond within the allocated time.');
       }
       throw error;
     } finally {
+      // 6. Clear the timeout to prevent memory leaks
       clearTimeout(timeoutId);
     }
   }
