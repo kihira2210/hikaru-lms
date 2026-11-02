@@ -389,6 +389,71 @@ export class ContentGeneratorModule {
    * @returns Valid items plus rejection statistics.
    */
   validateGeneratedContent(items: unknown[], sourceText: string): ValidationReport {
-    throw new Error('not implemented');
+    const report: ValidationReport = {
+      validItems: [],
+      rejectedCount: 0,
+      errors: []
+    };
+
+    // 1. Initial Type Check
+    if (!Array.isArray(items)) {
+      report.errors.push('LLM output is not a valid JSON array.');
+      return report;
+    }
+
+    // 2. Source Text Normalization
+    const normalizedSource = sourceText.replace(/\s+/g, ' ').toLowerCase();
+
+    // 3. Item Iteration & Validation
+    items.forEach((item, index) => {
+      try {
+        if (!item || typeof item !== 'object') {
+          throw new Error('Item is not a valid object.');
+        }
+
+        const q = item as any;
+
+        // 4. Validate Core Data Fields
+        if (!q.content || typeof q.content !== 'string') throw new Error('Missing or invalid "content" field.');
+        if (!['EASY', 'NORMAL', 'HARD'].includes(q.difficulty)) throw new Error('Invalid "difficulty" level.');
+        if (!q.explanation || typeof q.explanation !== 'string') throw new Error('Missing or invalid "explanation" field.');
+        
+        // 5. Validate Options Array
+        if (!Array.isArray(q.options) || q.options.length < 2) {
+          throw new Error('The "options" array must contain at least 2 choices.');
+        }
+        
+        let hasCorrectAnswer = false;
+        for (const opt of q.options) {
+          if (!opt.content || typeof opt.content !== 'string') throw new Error('Invalid option content.');
+          if (typeof opt.isAnswer !== 'boolean') throw new Error('Invalid or missing "isAnswer" boolean flag.');
+          if (opt.isAnswer) hasCorrectAnswer = true;
+        }
+
+        if (!hasCorrectAnswer) {
+          throw new Error('No correct answer (isAnswer: true) found in options.');
+        }
+
+        // 6. Validate Evidence Quote (Grounding Check)
+        if (!q.evidence_quote || typeof q.evidence_quote !== 'string') {
+          throw new Error('Missing or invalid "evidence_quote" field.');
+        }
+
+        const normalizedQuote = q.evidence_quote.replace(/\s+/g, ' ').toLowerCase();
+        if (!normalizedSource.includes(normalizedQuote)) {
+          throw new Error('Generated evidence_quote does not exist in the source text (AI Hallucination).');
+        }
+
+        // 7. Success Case
+        report.validItems.push(q as GeneratedQuestion);
+
+      } catch (error: any) {
+        // 8. Error Handling
+        report.rejectedCount++;
+        report.errors.push(`[Question ${index + 1} rejected]: ${error.message}`);
+      }
+    });
+
+    return report;
   }
 }
