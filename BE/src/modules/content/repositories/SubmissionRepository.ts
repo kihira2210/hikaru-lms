@@ -59,6 +59,14 @@ export class SubmissionRepository {
    * @returns The attempt record or null when not found.
    */
   async findAttemptById(attemptId: string) {
-    throw new Error('SubmissionRepository.findAttemptById is not implemented.');
+    return await this.db.attempt.findUnique({
+      where: { id: attemptId },
+      include: {
+        results: {
+          orderBy: { questionOrder: 'asc' },
+          include: { question: { include: { options: { orderBy: { orderIndex: 'asc' } } } } },
+        },
+      },
+    });
   }
 }

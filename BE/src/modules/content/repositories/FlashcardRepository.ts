@@ -27,6 +27,30 @@ export class FlashcardRepository {
   }
 
   /**
+   * Lists lightweight metadata of every flashcard deck attached to a course.
+   * @param courseId - Course ID.
+   * @returns Deck IDs, titles and topic tags.
+   */
+  async findDecksByCourseId(courseId: string) {
+    return await this.db.flashcardDeck.findMany({
+      where: { courseId },
+      select: { id: true, title: true, topicTag: true },
+      orderBy: { orderIndex: 'asc' },
+    });
+  }
+
+  /**
+   * Returns the subset of the given IDs that exist as flashcard decks.
+   * @param deckIds - Candidate deck IDs.
+   * @returns IDs that exist in the database.
+   */
+  async findExistingDeckIds(deckIds: string[]): Promise<string[]> {
+    if (deckIds.length === 0) return [];
+    const rows = await this.db.flashcardDeck.findMany({ where: { id: { in: deckIds } }, select: { id: true } });
+    return rows.map(row => row.id);
+  }
+
+  /**
    * Replaces deck metadata and cards inside a Prisma transaction.
    * @param deckId - Deck ID.
    * @param data - New deck metadata and card list.

@@ -32,6 +32,30 @@ export class DocumentRepository {
   }
 
   /**
+   * Lists lightweight metadata of every document attached to a course.
+   * @param courseId - Course ID.
+   * @returns Document IDs, titles and descriptions.
+   */
+  async findDocumentsByCourseId(courseId: string) {
+    return await this.db.document.findMany({
+      where: { courseId },
+      select: { id: true, title: true, description: true },
+      orderBy: { orderIndex: 'asc' },
+    });
+  }
+
+  /**
+   * Returns the subset of the given IDs that exist as documents.
+   * @param documentIds - Candidate document IDs.
+   * @returns IDs that exist in the database.
+   */
+  async findExistingDocumentIds(documentIds: string[]): Promise<string[]> {
+    if (documentIds.length === 0) return [];
+    const rows = await this.db.document.findMany({ where: { id: { in: documentIds } }, select: { id: true } });
+    return rows.map(row => row.id);
+  }
+
+  /**
    * Updates document metadata and content.
    * @param documentId - Document ID.
    * @param data - Columns to update.

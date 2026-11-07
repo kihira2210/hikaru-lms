@@ -51,6 +51,6 @@ export class UsageAndLogRepository {
    * @returns The created log record.
    */
   async createLog(entry: UsageLogEntry) {
-    throw new Error('not implemented');
+    return await this.db.aILog.create({ data: { ...entry, estimatedCost: entry.estimatedCost ?? 0 } });
   }
 }
