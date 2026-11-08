@@ -1,6 +1,25 @@
 import { Response } from 'express';
 import { CollectionManagerModule } from '../modules/CollectionManagerModule';
 import { AuthenticatedRequest } from '../../../middlewares/auth.middleware';
+import { parsePagination, queryString, sendError } from '../../../utils/http.util';
+import { ContentFilter, ContentType, QuestionDifficulty } from '../content.types';
+
+/**
+ * Builds a catalog filter from query parameters (`q`, `type`, `courseId`, `collectionId`, `difficulty`, `page`, `limit`).
+ * @param query - Express request query object.
+ */
+function toContentFilter(query: Record<string, unknown>): ContentFilter {
+  const { page, limit } = parsePagination(query);
+  return {
+    q: queryString(query.q),
+    type: queryString(query.type)?.toUpperCase() as ContentType | undefined,
+    courseId: queryString(query.courseId),
+    collectionId: queryString(query.collectionId),
+    difficulty: queryString(query.difficulty)?.toUpperCase() as QuestionDifficulty | undefined,
+    page,
+    limit,
+  };
+}
 
 /**
  * HTTP Controller for content catalog listing and search (/api/v1/content/list, /search).
@@ -9,22 +28,16 @@ export class CollectionController {
   private collectionModule = new CollectionManagerModule();
 
   /**
-   * Temporary placeholder response until the endpoint is implemented.
-   */
-  private notImplemented(res: Response, endpoint: string): void {
-    res.status(501).json({
-      success: false,
-      message: `${endpoint} is not implemented yet.`,
-      data: null,
-    });
-  }
-
-  /**
    * GET /api/v1/content/list
    * Lists contents filtered by courseId, collectionId, type with pagination.
    */
   listContents = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    this.notImplemented(res, 'GET /content/list');
+    try {
+      const data = await this.collectionModule.listContents(req.user!.userId, toContentFilter(req.query));
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      sendError(res, error, 'GET /content/list');
+    }
   };
 
   /**
@@ -32,6 +45,11 @@ export class CollectionController {
    * Searches contents by keyword (q), type, courseId and difficulty.
    */
   searchContents = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
-    this.notImplemented(res, 'GET /content/search');
+    try {
+      const data = await this.collectionModule.searchContents(req.user!.userId, toContentFilter(req.query));
+      res.status(200).json({ success: true, data });
+    } catch (error) {
+      sendError(res, error, 'GET /content/search');
+    }
   };
 }
