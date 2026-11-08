@@ -202,14 +202,14 @@ model Module {
 // ==========================================
 
 model Collection {
-  id             String   @id @default(uuid())
-  ownerId        String   @map("owner_id")
-  parentId       String?  @map("parent_id")
-  name           String   @db.VarChar(255)
-  description    String?  @db.Text
-  thumbnailUrl   String?  @map("thumbnail_url") @db.Text
-  isPublic       Boolean  @default(true) @map("is_public")
-  createdAt      DateTime @default(now()) @map("created_at")
+  id           String   @id @default(uuid())
+  ownerId      String   @map("owner_id")
+  parentId     String?  @map("parent_id")
+  name         String   @db.VarChar(255)
+  description  String?  @db.Text
+  thumbnailUrl String?  @map("thumbnail_url") @db.Text
+  isPublic     Boolean  @default(true) @map("is_public")
+  createdAt    DateTime @default(now()) @map("created_at")
 
   owner          User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   parent         Collection?      @relation("SubCollections", fields: [parentId], references: [id], onDelete: SetNull)
@@ -293,6 +293,7 @@ model Attempt {
   score          Float     @default(0.0)
   status         String    @default("COMPLETED") @db.VarChar(50) // IN_PROGRESS, COMPLETED
   aiAnalysisJson String?   @map("ai_analysis_json") @db.LongText // Personalized AI Study Path recommendation
+  snapshotData   Json?     @map("snapshot_data") // Immutable quiz snapshot captured at submission time
 
   quiz    Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
