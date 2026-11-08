@@ -49,3 +49,21 @@ export const authenticateJWT = (
     });
   }
 };
+/**
+ * Middleware restricting a route to system administrators (`SYS_ADMIN`).
+ * Must run after `authenticateJWT`.
+ */
+export const requireSystemAdmin = (
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction
+): void => {
+  if (req.user?.role !== 'SYS_ADMIN') {
+    res.status(403).json({
+      success: false,
+      message: 'System administrator privileges are required.',
+    });
+    return;
+  }
+  next();
+};

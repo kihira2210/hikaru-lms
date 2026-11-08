@@ -11,12 +11,16 @@ export type QuestionDifficulty = 'EASY' | 'NORMAL' | 'HARD';
 
 /** A single answer option inside a quiz question payload. */
 export interface OptionPayload {
+  /** Existing option ID; when present on update the option is edited in place. */
+  id?: string;
   content: string;
   isAnswer: boolean;
 }
 
 /** A single question inside a quiz create/update payload. */
 export interface QuestionPayload {
+  /** Existing question ID; when present on update the question is edited in place. */
+  id?: string;
   content: string;
   difficulty?: QuestionDifficulty;
   explanation?: string;
@@ -68,6 +72,34 @@ export interface VideoPayload {
   youtubeUrl: string;
   duration?: number;
   courseId?: string;
+}
+
+/** Payload for PUT /content/material/:id (all fields optional; unknown fields are ignored). */
+export interface MaterialUpdatePayload {
+  title?: string;
+  description?: string;
+  courseId?: string | null;
+  /** Document only: inline text content. */
+  content?: string;
+  /** Document only: file location. */
+  fileUrl?: string;
+  /** Video only: YouTube link. */
+  youtubeUrl?: string;
+  /** Video only: duration in seconds. */
+  duration?: number;
+  isPublic?: boolean;
+}
+
+/** Lightweight catalog row returned by GET /content/list and /content/search. */
+export interface ContentSummary {
+  id: string;
+  type: ContentType;
+  title: string;
+  description: string | null;
+  courseId: string | null;
+  creatorId: string;
+  isPublic: boolean;
+  createdAt: Date;
 }
 
 /** Query filter for GET /content/list and GET /content/search. */

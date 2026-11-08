@@ -1,5 +1,19 @@
 import { prisma } from '../../../config/prisma';
-import { ContentFilter } from '../content.types';
+import { ContentFilter, ContentSummary, ContentType } from '../content.types';
+
+/** All content types served by the catalog. */
+const ALL_TYPES: ContentType[] = ['QUIZ', 'FLASHCARD', 'DOCUMENT', 'VIDEO'];
+
+/** Columns shared by Quiz, FlashcardDeck, Document and Video used for catalog rows. */
+const SUMMARY_SELECT = {
+  id: true,
+  title: true,
+  description: true,
+  courseId: true,
+  creatorId: true,
+  isPublic: true,
+  createdAt: true,
+} as const;
 
 /**
  * Data Access Layer for Collection / CollectionItem entities and the content catalog.
@@ -10,30 +24,42 @@ export class CollectionRepository {
   /**
    * Lists content items filtered by course, collection and type with pagination.
    * @param filter - Catalog filter and pagination options.
-   * @returns The matching content rows and the total count.
+   * @param viewerId - Authenticated user ID; private items are visible only to their creator.
+   * @returns The matching content rows (newest first) and the total count.
    */
-  async findContents(filter: ContentFilter) {
-    throw new Error('CollectionRepository.findContents is not implemented.');
+  async findContents(filter: ContentFilter, viewerId: string) {
+    return await this.queryCatalog({ ...filter, q: undefined }, viewerId);
   }
 
   /**
    * Searches content items by keyword, type, course and difficulty tag.
    * @param filter - Search keyword, filters and pagination options.
-   * @returns The matching content rows and the total count.
+   * @param viewerId - Authenticated user ID; private items are visible only to their creator.
+   * @returns The matching content rows (newest first) and the total count.
    */
-  async searchContents(filter: ContentFilter) {
-    throw new Error('CollectionRepository.searchContents is not implemented.');
+  async searchContents(filter: ContentFilter, viewerId: string) {
+    return await this.queryCatalog(filter, viewerId);
   }
 
   /**
-   * Links a content resource to a collection.
+   * Finds a collection by ID (ownership checks are done by the caller).
+   * @param collectionId - Collection ID.
+   * @returns The collection or null when not found.
+   */
+  async findCollectionById(collectionId: string) {
+    return await this.db.collection.findUnique({ where: { id: collectionId } });
+  }
+
+  /**
+   * Links a content resource to a collection, appended after existing items.
    * @param collectionId - Collection ID.
    * @param resourceId - ID of the Quiz / FlashcardDeck / Document / Video.
    * @param resourceType - Content type of the resource.
    * @returns The created collection item.
    */
   async addItem(collectionId: string, resourceId: string, resourceType: string) {
-    throw new Error('CollectionRepository.addItem is not implemented.');
+    const orderIndex = await this.db.collectionItem.count({ where: { collectionId } });
+    return await this.db.collectionItem.create({ data: { collectionId, resourceId, resourceType, orderIndex } });
   }
 
   /**
@@ -41,6 +67,102 @@ export class CollectionRepository {
    * @param resourceId - ID of the deleted resource.
    */
   async removeItemsByResource(resourceId: string) {
-    throw new Error('CollectionRepository.removeItemsByResource is not implemented.');
+    await this.db.collectionItem.deleteMany({ where: { resourceId } });
+  }
+
+  /**
+   * Runs the catalog query on every requested content table, merges the rows by
+   * `createdAt` (desc) and slices the requested page.
+   * @param filter - Catalog filter and pagination options.
+   * @param viewerId - Authenticated user ID.
+   */
+  private async queryCatalog(filter: ContentFilter, viewerId: string) {
+    // Difficulty only exists on quiz questions, so it narrows the catalog to quizzes
+    const types = filter.type ? [filter.type] : filter.difficulty ? ['QUIZ' as const] : ALL_TYPES;
+    const take = filter.page * filter.limit;
+
+    let collectionIds: Map<string, string[]> | null = null;
+    if (filter.collectionId) {
+      const items = await this.db.collectionItem.findMany({
+        where: { collectionId: filter.collectionId },
+        select: { resourceId: true, resourceType: true },
+      });
+      collectionIds = new Map();
+      for (const item of items) {
+        collectionIds.set(item.resourceType, [...(collectionIds.get(item.resourceType) ?? []), item.resourceId]);
+      }
+    }
+
+    const results = await Promise.all(
+      types.map(type => {
+        const ids = collectionIds ? collectionIds.get(type) ?? [] : undefined;
+        return this.queryType(type, this.buildWhere(filter, viewerId, ids), filter, take);
+      }),
+    );
+
+    const merged = results
+      .flatMap(r => r.rows)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice((filter.page - 1) * filter.limit, take);
+    return { items: merged, total: results.reduce((sum, r) => sum + r.total, 0) };
+  }
+
+  /**
+   * Builds the shared WHERE clause (visibility, course, collection membership, keyword).
+   * @param filter - Catalog filter.
+   * @param viewerId - Authenticated user ID.
+   * @param ids - Allowed resource IDs when filtering by collection.
+   */
+  private buildWhere(filter: ContentFilter, viewerId: string, ids?: string[]) {
+    return {
+      AND: [
+        { OR: [{ isPublic: true }, { creatorId: viewerId }] },
+        ...(filter.courseId ? [{ courseId: filter.courseId }] : []),
+        ...(ids ? [{ id: { in: ids } }] : []),
+        ...(filter.q ? [{ OR: [{ title: { contains: filter.q } }, { description: { contains: filter.q } }] }] : []),
+      ],
+    };
+  }
+
+  /**
+   * Queries one content table and maps rows to catalog summaries.
+   * @param type - Content type (selects the table).
+   * @param where - Shared WHERE clause.
+   * @param filter - Catalog filter (used for quiz difficulty).
+   * @param take - Maximum rows needed to build the requested page.
+   */
+  private async queryType(
+    type: ContentType,
+    where: ReturnType<CollectionRepository['buildWhere']>,
+    filter: ContentFilter,
+    take: number,
+  ): Promise<{ rows: ContentSummary[]; total: number }> {
+    const args = { where, select: SUMMARY_SELECT, orderBy: { createdAt: 'desc' as const }, take };
+    const tag = (rows: Omit<ContentSummary, 'type'>[]) => rows.map(row => ({ ...row, type }));
+
+    switch (type) {
+      case 'QUIZ': {
+        const quizWhere = filter.difficulty
+          ? { AND: [...where.AND, { questions: { some: { difficulty: filter.difficulty } } }] }
+          : where;
+        const [rows, total] = await Promise.all([
+          this.db.quiz.findMany({ ...args, where: quizWhere }),
+          this.db.quiz.count({ where: quizWhere }),
+        ]);
+        return { rows: tag(rows), total };
+      }
+      case 'FLASHCARD': {
+        const [rows, total] = await Promise.all([this.db.flashcardDeck.findMany(args), this.db.flashcardDeck.count({ where })]);
+        return { rows: tag(rows), total };
+      }
+      case 'DOCUMENT': {
+        const [rows, total] = await Promise.all([this.db.document.findMany(args), this.db.document.count({ where })]);
+        return { rows: tag(rows), total };
+      }
+      case 'VIDEO': {
+        const [rows, total] = await Promise.all([this.db.video.findMany(args), this.db.video.count({ where })]);
+        return { rows: tag(rows), total };
+      }
+    }
   }
 }

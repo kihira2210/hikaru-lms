@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 
 /**
@@ -16,10 +17,11 @@ export class DocumentRepository {
     title: string;
     description?: string;
     fileUrl: string;
+    fileType?: string;
     extractedText?: string;
     courseId?: string;
   }) {
-    throw new Error('DocumentRepository.createDocument is not implemented.');
+    return await this.db.document.create({ data });
   }
 
   /**
@@ -28,7 +30,7 @@ export class DocumentRepository {
    * @returns The document record or null when not found.
    */
   async findDocumentById(documentId: string) {
-    throw new Error('DocumentRepository.findDocumentById is not implemented.');
+    return await this.db.document.findUnique({ where: { id: documentId } });
   }
 
   /**
@@ -61,8 +63,8 @@ export class DocumentRepository {
    * @param data - Columns to update.
    * @returns The updated document record.
    */
-  async updateDocument(documentId: string, data: Record<string, unknown>) {
-    throw new Error('DocumentRepository.updateDocument is not implemented.');
+  async updateDocument(documentId: string, data: Prisma.DocumentUncheckedUpdateInput) {
+    return await this.db.document.update({ where: { id: documentId }, data });
   }
 
   /**
@@ -70,6 +72,6 @@ export class DocumentRepository {
    * @param documentId - Document ID.
    */
   async deleteDocument(documentId: string) {
-    throw new Error('DocumentRepository.deleteDocument is not implemented.');
+    await this.db.document.delete({ where: { id: documentId } });
   }
 }

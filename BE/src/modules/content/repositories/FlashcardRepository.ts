@@ -2,6 +2,17 @@ import { prisma } from '../../../config/prisma';
 import { FlashcardDeckPayload } from '../content.types';
 
 /**
+ * Maps API card payloads (`frontText`/`backText`) to Prisma Flashcard columns.
+ * @param cards - Card payloads.
+ */
+function toCardRows(cards: FlashcardDeckPayload['cards']) {
+  return cards.map((card, index) => ({ frontContent: card.frontText, backContent: card.backText, orderIndex: index }));
+}
+
+/** Include clause returning cards in display order. */
+const DECK_INCLUDE = { cards: { orderBy: { orderIndex: 'asc' as const } } };
+
+/**
  * Data Access Layer for FlashcardDeck and Flashcard entities.
  */
 export class FlashcardRepository {
@@ -14,7 +25,17 @@ export class FlashcardRepository {
    * @returns The created deck record.
    */
   async createDeckWithCards(creatorId: string, data: FlashcardDeckPayload) {
-    throw new Error('FlashcardRepository.createDeckWithCards is not implemented.');
+    return await this.db.flashcardDeck.create({
+      data: {
+        creatorId,
+        title: data.title,
+        description: data.description ?? null,
+        courseId: data.courseId ?? null,
+        topicTag: data.topicTag ?? null,
+        cards: { create: toCardRows(data.cards) },
+      },
+      include: DECK_INCLUDE,
+    });
   }
 
   /**
@@ -23,7 +44,7 @@ export class FlashcardRepository {
    * @returns The deck record or null when not found.
    */
   async findDeckById(deckId: string) {
-    throw new Error('FlashcardRepository.findDeckById is not implemented.');
+    return await this.db.flashcardDeck.findUnique({ where: { id: deckId }, include: DECK_INCLUDE });
   }
 
   /**
@@ -57,7 +78,20 @@ export class FlashcardRepository {
    * @returns The updated deck record.
    */
   async updateDeckWithCards(deckId: string, data: FlashcardDeckPayload) {
-    throw new Error('FlashcardRepository.updateDeckWithCards is not implemented.');
+    return await this.db.$transaction(async tx => {
+      await tx.flashcard.deleteMany({ where: { deckId } });
+      return await tx.flashcardDeck.update({
+        where: { id: deckId },
+        data: {
+          title: data.title,
+          description: data.description ?? null,
+          courseId: data.courseId ?? null,
+          topicTag: data.topicTag ?? null,
+          cards: { create: toCardRows(data.cards) },
+        },
+        include: DECK_INCLUDE,
+      });
+    });
   }
 
   /**
@@ -65,6 +99,6 @@ export class FlashcardRepository {
    * @param deckId - Deck ID.
    */
   async deleteDeck(deckId: string) {
-    throw new Error('FlashcardRepository.deleteDeck is not implemented.');
+    await this.db.flashcardDeck.delete({ where: { id: deckId } });
   }
 }

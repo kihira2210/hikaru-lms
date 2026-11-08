@@ -1,4 +1,6 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
+import { QuizSnapshot } from '../quiz.snapshot';
 
 /**
  * Data Access Layer for Attempt and Result (attempt_results) entities.
@@ -8,13 +10,14 @@ export class SubmissionRepository {
 
   /**
    * Persists a graded attempt together with its per-question results.
-   * @param data - Attempt header (quiz, user, score) and graded result rows.
+   * @param data - Attempt header (quiz, user, score), the immutable quiz snapshot and graded result rows.
    * @returns The created attempt record.
    */
   async createAttemptWithResults(data: {
     quizId: string;
     userId: string;
     score: number;
+    snapshotData: QuizSnapshot;
     results: {
       questionId: string;
       selectedOptionId: string | null;
@@ -27,6 +30,7 @@ export class SubmissionRepository {
         quizId: data.quizId,
         userId: data.userId,
         score: data.score,
+        snapshotData: data.snapshotData as unknown as Prisma.InputJsonObject,
         results: {
           create: data.results.map(r => ({
             questionId: r.questionId,
@@ -50,7 +54,26 @@ export class SubmissionRepository {
    * @returns The attempt rows and the total count.
    */
   async findAttemptsByUser(userId: string, page: number, limit: number) {
-    throw new Error('SubmissionRepository.findAttemptsByUser is not implemented.');
+    const where = { userId };
+    const [items, total] = await this.db.$transaction([
+      this.db.attempt.findMany({
+        where,
+        orderBy: { startedAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true,
+          quizId: true,
+          score: true,
+          status: true,
+          startedAt: true,
+          finishedAt: true,
+          quiz: { select: { title: true, passingScore: true, _count: { select: { questions: true } } } },
+        },
+      }),
+      this.db.attempt.count({ where }),
+    ]);
+    return { items, total };
   }
 
   /**
@@ -62,6 +85,7 @@ export class SubmissionRepository {
     return await this.db.attempt.findUnique({
       where: { id: attemptId },
       include: {
+        quiz: { select: { id: true, title: true, passingScore: true } },
         results: {
           orderBy: { questionOrder: 'asc' },
           include: { question: { include: { options: { orderBy: { orderIndex: 'asc' } } } } },

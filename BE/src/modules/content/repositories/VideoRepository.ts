@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 
 /**
@@ -19,7 +20,7 @@ export class VideoRepository {
     durationSeconds?: number;
     courseId?: string;
   }) {
-    throw new Error('VideoRepository.createVideo is not implemented.');
+    return await this.db.video.create({ data });
   }
 
   /**
@@ -28,7 +29,7 @@ export class VideoRepository {
    * @returns The video record or null when not found.
    */
   async findVideoById(videoId: string) {
-    throw new Error('VideoRepository.findVideoById is not implemented.');
+    return await this.db.video.findUnique({ where: { id: videoId } });
   }
 
   /**
@@ -37,8 +38,8 @@ export class VideoRepository {
    * @param data - Columns to update.
    * @returns The updated video record.
    */
-  async updateVideo(videoId: string, data: Record<string, unknown>) {
-    throw new Error('VideoRepository.updateVideo is not implemented.');
+  async updateVideo(videoId: string, data: Prisma.VideoUncheckedUpdateInput) {
+    return await this.db.video.update({ where: { id: videoId }, data });
   }
 
   /**
@@ -46,6 +47,6 @@ export class VideoRepository {
    * @param videoId - Video ID.
    */
   async deleteVideo(videoId: string) {
-    throw new Error('VideoRepository.deleteVideo is not implemented.');
+    await this.db.video.delete({ where: { id: videoId } });
   }
 }
