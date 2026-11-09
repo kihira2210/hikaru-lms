@@ -1,3 +1,4 @@
+import { PrismaClient } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { UsageLogEntry } from '../ai.types';
 
@@ -5,7 +6,10 @@ import { UsageLogEntry } from '../ai.types';
  * Data Access Layer for UserQuota (user_quotas) and AILog (ai_logs) entities.
  */
 export class UsageAndLogRepository {
-  private readonly db = prisma;
+  /**
+   * @param db - Prisma client; defaults to the shared singleton, override in tests.
+   */
+  constructor(private readonly db: PrismaClient = prisma) {}
 
   /**
    * Finds the quota record of a user.
@@ -51,6 +55,22 @@ export class UsageAndLogRepository {
    * @returns The created log record.
    */
   async createLog(entry: UsageLogEntry) {
-    return await this.db.aILog.create({ data: { ...entry, estimatedCost: entry.estimatedCost ?? 0 } });
+    return await this.db.aILog.create({
+      data: {
+        userId: entry.userId,
+        actionType: entry.actionType,
+        inputSummary: entry.inputSummary ?? null,
+        inputTokenCount: entry.inputTokenCount,
+        outputTokenCount: entry.outputTokenCount,
+        estimatedCost: entry.estimatedCost ?? 0,
+        isSuccess: entry.isSuccess,
+        errorMessage: entry.errorMessage ?? null,
+        providerModel: entry.providerModel,
+        clientIp: entry.clientIp ?? null,
+        latencyMs: entry.latencyMs ?? null,
+        generationSource: entry.generationSource ?? null,
+        promptVersion: entry.promptVersion ?? null,
+      },
+    });
   }
 }

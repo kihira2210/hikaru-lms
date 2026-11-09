@@ -7,7 +7,7 @@
 export type BloomLevel = 'EASY' | 'NORMAL' | 'HARD';
 
 /** AI action types persisted in AILog.actionType. */
-export type AIActionType = 'QUIZ_GEN' | 'DISTRACTOR_GEN' | 'ATTEMPT_ANALYSIS';
+export type AIActionType = 'QUIZ_GEN' | 'DISTRACTOR_GEN' | 'ATTEMPT_ANALYSIS' | 'LLM_JUDGE';
 
 /** Origin of a generated item, exposing which resilience tier produced it. */
 export type GenerationSource = 'LLM_PRIMARY' | 'LLM_RETRY' | 'FALLBACK_CACHE';
@@ -133,4 +133,48 @@ export interface UsageLogEntry {
   errorMessage?: string;
   providerModel: string;
   clientIp?: string;
+  /** End-to-end LLM call latency in milliseconds. */
+  latencyMs?: number;
+  /** Resilience tier that produced the output. */
+  generationSource?: GenerationSource;
+  /** Prompt template identifier, e.g. "quiz-gen@v3". */
+  promptVersion?: string;
+}
+
+/** Kind of artifact judged by the LLM-as-a-Judge evaluator. */
+export type EvaluationTargetType = 'QUIZ_DRAFT' | 'QUIZ' | 'ATTEMPT_ANALYSIS';
+
+/** Execution outcome of a judge invocation. */
+export type EvaluationStatus = 'COMPLETED' | 'FAILED' | 'TIMEOUT';
+
+/** Overall verdict emitted by the judge. */
+export type EvaluationVerdict = 'PASS' | 'NEEDS_REVIEW' | 'FAIL';
+
+/** Score of a single rubric criterion (1-5 scale). */
+export interface CriterionScore {
+  score: number;
+  note?: string;
+  [extra: string]: unknown;
+}
+
+/** Per-criterion judge scores keyed by criterion name (e.g. groundedness, clarity). */
+export type EvaluationMetrics = Record<string, CriterionScore>;
+
+/** Evaluation record written to AIEvaluation after a judge run. */
+export interface AIEvaluationEntry {
+  generationLogId: string;
+  judgeLogId?: string;
+  targetType: EvaluationTargetType;
+  targetId?: string;
+  judgeModel: string;
+  rubricVersion: string;
+  status?: EvaluationStatus;
+  /** Normalized overall score in the range 0.0-1.0. */
+  qualityScore?: number;
+  verdict?: EvaluationVerdict;
+  evaluationMetrics?: EvaluationMetrics;
+  /** Per-question breakdown, one entry per evaluated item. */
+  itemScores?: Array<{ index: number; metrics: EvaluationMetrics; qualityScore?: number }>;
+  rationale?: string;
+  errorMessage?: string;
 }
