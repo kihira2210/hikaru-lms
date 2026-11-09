@@ -416,18 +416,66 @@ model UserQuota {
 model AILog {
   id               String   @id @default(uuid())
   userId           String   @map("user_id")
-  actionType       String   @map("action_type") @db.VarChar(100) // QUIZ_GEN, DISTRACTOR_GEN, ATTEMPT_ANALYSIS
+  actionType       String   @map("action_type") @db.VarChar(100) // QUIZ_GEN, DISTRACTOR_GEN, ATTEMPT_ANALYSIS, LLM_JUDGE
   inputSummary     String?  @map("input_summary") @db.Text
   inputTokenCount  Int      @default(0) @map("input_token_count")
   outputTokenCount Int      @default(0) @map("output_token_count")
   estimatedCost    Float    @default(0.0) @map("estimated_cost")
   isSuccess        Boolean  @default(true) @map("is_success")
   errorMessage     String?  @map("error_message") @db.Text
-  providerModel    String   @default("gemini-2.5-flash") @map("provider_model") @db.VarChar(100)
+  providerModel    String   @default("gemini-3.5-flash-lite") @map("provider_model") @db.VarChar(100)
   clientIp         String?  @map("client_ip") @db.VarChar(100)
   createdAt        DateTime @default(now()) @map("created_at")
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Operational telemetry
+  latencyMs        Int?    @map("latency_ms") // End-to-end LLM call latency
+  generationSource String? @map("generation_source") @db.VarChar(50) // LLM_PRIMARY, LLM_RETRY, FALLBACK_CACHE
+  promptVersion    String? @map("prompt_version") @db.VarChar(50) // e.g. "quiz-gen@v3"
 
+  user        User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // LLM-as-a-Judge relations
+  evaluations AIEvaluation[] @relation("EvaluatedGeneration") // Judgements of this generation
+  judgeOf     AIEvaluation?  @relation("JudgeInvocation") // Set when this row IS a judge call
+
+  @@index([createdAt])
+  @@index([actionType, createdAt])
+  @@index([userId, createdAt])
   @@map("ai_logs")
+}
+
+model AIEvaluation {
+  id              String  @id @default(uuid())
+  generationLogId String  @map("generation_log_id") // AILog row of the content being judged
+  judgeLogId      String? @unique @map("judge_log_id") // AILog row of the judge call (tokens/cost/latency)
+
+  // Evaluated artifact (polymorphic, no FK: generated quizzes may not be persisted before HITL review)
+  targetType String  @map("target_type") @db.VarChar(50) // QUIZ_DRAFT, QUIZ, ATTEMPT_ANALYSIS
+  targetId   String? @map("target_id") // quizId / attemptId when persisted
+
+  // Judge configuration
+  judgeModel    String @map("judge_model") @db.VarChar(100)
+  rubricVersion String @map("rubric_version") @db.VarChar(50)
+
+  // Results
+  status            String  @default("COMPLETED") @db.VarChar(50) // COMPLETED, FAILED, TIMEOUT
+  qualityScore      Float?  @map("quality_score") // Normalized 0.0-1.0 overall score
+  verdict           String? @db.VarChar(50) // PASS, NEEDS_REVIEW, FAIL
+  evaluationMetrics Json?   @map("evaluation_metrics") // Per-criterion scores
+  itemScores        Json?   @map("item_scores") // Per-question breakdown
+  rationale         String? @db.Text // Judge's reasoning summary
+  errorMessage      String? @map("error_message") @db.Text
+
+  // Human-in-the-loop agreement (judge vs. instructor), enables Cohen's kappa analysis
+  humanVerdict    String?   @map("human_verdict") @db.VarChar(50) // ACCEPTED, EDITED, REJECTED
+  humanReviewedAt DateTime? @map("human_reviewed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  generationLog AILog  @relation("EvaluatedGeneration", fields: [generationLogId], references: [id], onDelete: Cascade)
+  judgeLog      AILog? @relation("JudgeInvocation", fields: [judgeLogId], references: [id], onDelete: SetNull)
+
+  @@index([generationLogId])
+  @@index([targetType, targetId])
+  @@index([verdict, createdAt])
+  @@map("ai_evaluations")
 }
