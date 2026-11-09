@@ -1,6 +1,8 @@
 import { UsageAndLogModule } from "./UsageAndLogModule";
 import { GeminiClient } from "./GeminiClient";
+import { UsageAndLogRepository } from "../repositories/UsageAndLogRepository";
 import {
+  GEMINI_MODEL,
   MAX_QUESTIONS_PER_BATCH,
   PER_CALL_TIMEOUT_MS,
   REQUEST_BUDGET_MS,
@@ -29,9 +31,11 @@ export class ContentGeneratorModule {
 
   /**
    * @param geminiClient - Shared Gemini client (injectable for testing).
+   * @param usageAndLogRepository - AILog telemetry persistence.
    */
   constructor(
     private readonly geminiClient: GeminiClient = new GeminiClient(),
+    private readonly usageAndLogRepository: UsageAndLogRepository = new UsageAndLogRepository(),
   ) {}
 
   /**
@@ -45,6 +49,7 @@ export class ContentGeneratorModule {
     payload: QuizGenRequest,
   ): Promise<QuizGenerationResult> {
     const startTime = Date.now();
+    const startedAt = performance.now();
     // 1. Enforce quota via UsageAndLogModule.assertQuotaAvailable() (Bypassed for local testing)
 
     // 2. Compute the request deadline (Date.now() + REQUEST_BUDGET_MS)
@@ -66,14 +71,16 @@ export class ContentGeneratorModule {
     // 6. Merge results and run validateGeneratedContent()
     const allQuestions = batchResults.flatMap((b) => b.questions);
 
-    // 7. Record telemetry via UsageAndLogModule.recordUsage() (Bypassed for local testing)
+    // 7. Record end-to-end telemetry directly in AILog (quota counters are still bypassed)
+    const latencyMs = Math.round(performance.now() - startedAt);
+    await this.logQuizGeneration(userId, payload, batchResults, latencyMs);
 
     return {
       questions: allQuestions,
       requestedCount: payload.numberOfQuestions,
       generatedCount: allQuestions.length,
       usedFallback: false,
-      latencyMs: Date.now() - startTime,
+      latencyMs,
     };
   }
 
@@ -199,7 +206,6 @@ export class ContentGeneratorModule {
 
     try {
       // 3. Execute the Tier 1 call with timeout protection
-      const startTime = Date.now();
       const geminiResult = await this.geminiClient.callGeminiWithTimeout(
         prompt,
         Math.min(timeRemaining, PER_CALL_TIMEOUT_MS),
@@ -218,8 +224,8 @@ export class ContentGeneratorModule {
           "Quiz generation response does not contain a questions array.",
         );
 
-      // 5. Calculate latency and log token usage telemetry
-      const latencyMs = Date.now() - startTime;
+      // 5. Log Gemini latency (measured inside GeminiClient) and token usage
+      const latencyMs = geminiResult.latencyMs;
       console.log(
         `[AI Engine - Batch ${batch.batchIndex}] Latency: ${latencyMs}ms | Input Tokens: ${geminiResult.inputTokens} | Output Tokens: ${geminiResult.outputTokens}`,
       );
@@ -239,6 +245,39 @@ export class ContentGeneratorModule {
     } catch (error) {
       // 7. Bubble up the error (Tier 2 and Tier 3 logic will be implemented here later)
       throw error;
+    }
+  }
+
+  /**
+   * Persists one QUIZ_GEN AILog row aggregating all batches, without ever failing the request.
+   * @param userId - Authenticated user ID.
+   * @param payload - Original generation request.
+   * @param batchResults - Successful batch results.
+   * @param latencyMs - End-to-end request latency in milliseconds.
+   */
+  private async logQuizGeneration(
+    userId: string,
+    payload: QuizGenRequest,
+    batchResults: BatchResult[],
+    latencyMs: number,
+  ): Promise<void> {
+    const isSuccess = batchResults.some((b) => b.questions.length > 0);
+    try {
+      await this.usageAndLogRepository.createLog({
+        userId,
+        actionType: "QUIZ_GEN",
+        inputSummary: `questions=${payload.numberOfQuestions}; difficulty=${payload.difficulty}; chars=${payload.sourceText.length}`,
+        inputTokenCount: batchResults.reduce((sum, b) => sum + b.inputTokenCount, 0),
+        outputTokenCount: batchResults.reduce((sum, b) => sum + b.outputTokenCount, 0),
+        isSuccess,
+        errorMessage: isSuccess ? undefined : "No micro-batch produced questions.",
+        providerModel: GEMINI_MODEL,
+        latencyMs,
+        generationSource: isSuccess ? "LLM_PRIMARY" : undefined,
+      });
+    } catch (error: any) {
+      // Telemetry is best-effort and must not break the generation response
+      console.warn("[AI Engine] Failed to write AILog:", error?.message ?? error);
     }
   }
 

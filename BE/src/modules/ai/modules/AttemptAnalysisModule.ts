@@ -29,6 +29,13 @@ interface AttemptContext {
   materials: CourseMaterial[];
 }
 
+/** Token usage and latency of the Gemini call; latency is absent when no response arrived. */
+interface LlmTelemetry {
+  inputTokens: number;
+  outputTokens: number;
+  latencyMs?: number;
+}
+
 /**
  * Student Adaptive Learning Advisor: diagnoses knowledge gaps from quiz attempts
  * and produces grounded, targeted practice questions with a database-backed fallback.
@@ -71,13 +78,13 @@ export class AttemptAnalysisModule {
       return { knowledge_gaps: [], practiceQuestions: [], source: 'FALLBACK_CACHE' };
     }
 
-    let inputTokens = 0;
-    let outputTokens = 0;
+    const telemetry: LlmTelemetry = { inputTokens: 0, outputTokens: 0 };
     try {
       // 2. Call Gemini with hard timeout protection (AbortController inside GeminiClient)
       const geminiResult = await this.geminiClient.callGeminiWithTimeout(this.buildPrompt(context), PER_CALL_TIMEOUT_MS);
-      inputTokens = geminiResult.inputTokens;
-      outputTokens = geminiResult.outputTokens;
+      telemetry.inputTokens = geminiResult.inputTokens;
+      telemetry.outputTokens = geminiResult.outputTokens;
+      telemetry.latencyMs = geminiResult.latencyMs;
 
       // 3. Parse the response as a single JSON object
       const parsed = sanitizeJsonResponse(geminiResult.text);
@@ -106,12 +113,12 @@ export class AttemptAnalysisModule {
         .map(q => ({ ...q, difficulty: 'NORMAL' as const, source: 'LLM_PRIMARY' as const }));
       const topUp = this.buildFallback(context).practiceQuestions.slice(0, PRACTICE_QUESTION_COUNT - llmQuestions.length);
 
-      await this.logUsage(userId, payload.attemptId, inputTokens, outputTokens, true);
+      await this.logUsage(userId, payload.attemptId, telemetry, true);
       return { knowledge_gaps: knowledgeGaps, practiceQuestions: [...llmQuestions, ...topUp], source: 'LLM_PRIMARY' };
     } catch (error: any) {
       // 7. Resilience: never fail the request on AI errors, serve DB-backed fallback instead
       console.warn(`[AI Engine - Attempt Analysis] Falling back for attempt ${payload.attemptId}:`, error?.message ?? error);
-      await this.logUsage(userId, payload.attemptId, inputTokens, outputTokens, false, error?.message);
+      await this.logUsage(userId, payload.attemptId, telemetry, false, error?.message);
       return this.buildFallback(context);
     }
   }
@@ -244,16 +251,14 @@ Do not include markdown formatting or any text outside the JSON object.`;
    * Persists an AILog telemetry row without ever failing the analysis.
    * @param userId - Authenticated learner ID.
    * @param attemptId - Analyzed attempt ID.
-   * @param inputTokens - Prompt token count.
-   * @param outputTokens - Completion token count.
+   * @param telemetry - Token counts and Gemini latency of the call.
    * @param isSuccess - Whether the LLM path produced the response.
    * @param errorMessage - Failure reason when isSuccess is false.
    */
   private async logUsage(
     userId: string,
     attemptId: string,
-    inputTokens: number,
-    outputTokens: number,
+    telemetry: LlmTelemetry,
     isSuccess: boolean,
     errorMessage?: string,
   ): Promise<void> {
@@ -262,11 +267,13 @@ Do not include markdown formatting or any text outside the JSON object.`;
         userId,
         actionType: 'ATTEMPT_ANALYSIS',
         inputSummary: `attemptId=${attemptId}`,
-        inputTokenCount: inputTokens,
-        outputTokenCount: outputTokens,
+        inputTokenCount: telemetry.inputTokens,
+        outputTokenCount: telemetry.outputTokens,
         isSuccess,
         errorMessage,
         providerModel: GEMINI_MODEL,
+        latencyMs: telemetry.latencyMs,
+        generationSource: isSuccess ? 'LLM_PRIMARY' : 'FALLBACK_CACHE',
       });
     } catch (error: any) {
       // Telemetry is best-effort and must not break the learner's request
