@@ -1,5 +1,6 @@
 import { UsageAndLogModule } from "./UsageAndLogModule";
 import { GeminiClient } from "./GeminiClient";
+import { LLMJudgeModule } from "./LLMJudgeModule";
 import { UsageAndLogRepository } from "../repositories/UsageAndLogRepository";
 import {
   GEMINI_MODEL,
@@ -32,10 +33,12 @@ export class ContentGeneratorModule {
   /**
    * @param geminiClient - Shared Gemini client (injectable for testing).
    * @param usageAndLogRepository - AILog telemetry persistence.
+   * @param llmJudgeModule - Asynchronous LLM-as-a-Judge evaluator (shares the client and repository by default).
    */
   constructor(
     private readonly geminiClient: GeminiClient = new GeminiClient(),
     private readonly usageAndLogRepository: UsageAndLogRepository = new UsageAndLogRepository(),
+    private readonly llmJudgeModule: LLMJudgeModule = new LLMJudgeModule(undefined, geminiClient, usageAndLogRepository),
   ) {}
 
   /**
@@ -73,7 +76,19 @@ export class ContentGeneratorModule {
 
     // 7. Record end-to-end telemetry directly in AILog (quota counters are still bypassed)
     const latencyMs = Math.round(performance.now() - startedAt);
-    await this.logQuizGeneration(userId, payload, batchResults, latencyMs);
+    const generationLogId = await this.logQuizGeneration(userId, payload, batchResults, latencyMs);
+
+    // 8. Fire-and-forget quality evaluation (never awaited, never affects the response)
+    if (generationLogId && allQuestions.length > 0) {
+      void this.llmJudgeModule.evaluateGenerationFireAndForget(
+        userId,
+        generationLogId,
+        "QUIZ_DRAFT",
+        null,
+        JSON.stringify(allQuestions),
+        payload.sourceText,
+      );
+    }
 
     return {
       questions: allQuestions,
@@ -254,16 +269,17 @@ export class ContentGeneratorModule {
    * @param payload - Original generation request.
    * @param batchResults - Successful batch results.
    * @param latencyMs - End-to-end request latency in milliseconds.
+   * @returns The created AILog ID (generationLogId), or null when telemetry could not be written.
    */
   private async logQuizGeneration(
     userId: string,
     payload: QuizGenRequest,
     batchResults: BatchResult[],
     latencyMs: number,
-  ): Promise<void> {
+  ): Promise<string | null> {
     const isSuccess = batchResults.some((b) => b.questions.length > 0);
     try {
-      await this.usageAndLogRepository.createLog({
+      const log = await this.usageAndLogRepository.createLog({
         userId,
         actionType: "QUIZ_GEN",
         inputSummary: `questions=${payload.numberOfQuestions}; difficulty=${payload.difficulty}; chars=${payload.sourceText.length}`,
@@ -275,9 +291,11 @@ export class ContentGeneratorModule {
         latencyMs,
         generationSource: isSuccess ? "LLM_PRIMARY" : undefined,
       });
+      return log.id;
     } catch (error: any) {
       // Telemetry is best-effort and must not break the generation response
       console.warn("[AI Engine] Failed to write AILog:", error?.message ?? error);
+      return null;
     }
   }
 
