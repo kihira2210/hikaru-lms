@@ -2,7 +2,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
 import { FileText, Video as VideoIcon, HelpCircle, Layers } from "lucide-react";
 import { Card } from "../ui/card";
-import Quiz from "../create/CreateQuiz";
+import Quiz from "../create/quiz/CreateQuiz";
 import Document from "../create/CreateDocument";
 import Flashcard from "../create/CreateFlashcard";
 import Video from "../create/CreateVideo";
