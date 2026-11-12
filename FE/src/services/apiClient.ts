@@ -46,7 +46,20 @@ export const tokenStorage = {
 };
 
 /**
+ * Error thrown by apiRequest, carrying the HTTP status so callers can
+ * distinguish cases such as 408 (AI timeout) from generic failures.
+ */
+export class ApiError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+/**
  * Generic HTTP request wrapper with automatic Bearer token header injection.
+ * Supports cancellation through `options.signal` (AbortController).
+ * @throws ApiError on non-2xx responses or `success: false` payloads.
  */
 export async function apiRequest<T>(
   endpoint: string,
@@ -73,11 +86,63 @@ export async function apiRequest<T>(
   if (!response.ok || (payload && payload.success === false)) {
     const errorMessage =
       payload?.message || `HTTP Error ${response.status}: ${response.statusText}`;
-    throw new Error(errorMessage);
+    throw new ApiError(errorMessage, response.status);
   }
 
   return payload.data as T;
 }
+
+/** Bloom's Taxonomy levels accepted by the AI quiz generator. */
+export type BloomLevel = 'EASY' | 'NORMAL' | 'HARD';
+
+/** Resilience tier that produced a generated question. */
+export type GenerationSource = 'LLM_PRIMARY' | 'LLM_RETRY' | 'FALLBACK_CACHE';
+
+/** Request body (inside the `payload` wrapper) for POST /ai/quiz-gen. */
+export interface QuizGenRequest {
+  sourceText: string;
+  numberOfQuestions: number;
+  difficulty: BloomLevel;
+  courseId?: string;
+}
+
+/** A single AI-generated multiple-choice question. */
+export interface GeneratedQuestion {
+  content: string;
+  difficulty: BloomLevel;
+  options: { content: string; isAnswer: boolean }[];
+  explanation: string;
+  evidence_quote: string;
+  source: GenerationSource;
+}
+
+/** Aggregated response of POST /ai/quiz-gen. */
+export interface QuizGenerationResult {
+  questions: GeneratedQuestion[];
+  requestedCount: number;
+  generatedCount: number;
+  usedFallback: boolean;
+  latencyMs: number;
+}
+
+/**
+ * AI Service API endpoints.
+ */
+export const aiApi = {
+  /**
+   * Generates draft quiz questions from source text.
+   * The backend controller expects the body wrapped as `{ payload: {...} }`.
+   * @param request - Source text, question count and Bloom difficulty.
+   * @param signal - Optional AbortSignal used for cancel / client-side timeout.
+   */
+  generateQuiz: async (request: QuizGenRequest, signal?: AbortSignal) => {
+    return apiRequest<QuizGenerationResult>('/ai/quiz-gen', {
+      method: 'POST',
+      body: JSON.stringify({ payload: request }),
+      signal,
+    });
+  },
+};
 
 /**
  * Identity & Authentication API endpoints.
