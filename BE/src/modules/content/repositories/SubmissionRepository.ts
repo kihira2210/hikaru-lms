@@ -93,4 +93,16 @@ export class SubmissionRepository {
       },
     });
   }
+
+  /**
+   * Caches the serialized AI diagnosis of an attempt in Attempt.aiAnalysisJson.
+   * @param attemptId - Attempt ID.
+   * @param analysisJson - Serialized AttemptAnalysisResult.
+   */
+  async saveAiAnalysis(attemptId: string, analysisJson: string): Promise<void> {
+    await this.db.attempt.update({
+      where: { id: attemptId },
+      data: { aiAnalysisJson: analysisJson },
+    });
+  }
 }

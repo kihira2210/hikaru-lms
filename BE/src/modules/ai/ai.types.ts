@@ -90,11 +90,28 @@ export interface DistractorResult {
   source: GenerationSource;
 }
 
-/** A diagnosed knowledge gap mapped to existing course materials. */
-export interface KnowledgeGap {
+/** Kind of a course material that can be recommended for review. */
+export type MaterialKind = 'DOCUMENT' | 'FLASHCARD_DECK';
+
+/** A verified course material recommended to the learner (enriched to avoid N+1 lookups on the client). */
+export interface RecommendedMaterial {
+  id: string;
+  kind: MaterialKind;
+  title: string;
+}
+
+/** A knowledge gap exactly as the LLM returns it (material IDs only, unverified). */
+export interface RawKnowledgeGap {
   concept: string;
   description: string;
   relatedMaterialIds: string[];
+}
+
+/** A diagnosed knowledge gap mapped to verified, enriched course materials. */
+export interface KnowledgeGap {
+  concept: string;
+  description: string;
+  relatedMaterials: RecommendedMaterial[];
 }
 
 /** Response for POST /api/v1/ai/analyze-attempt. */
@@ -102,6 +119,8 @@ export interface AttemptAnalysisResult {
   knowledge_gaps: KnowledgeGap[];
   practiceQuestions: GeneratedQuestion[];
   source: GenerationSource;
+  /** True when the diagnosis was served from Attempt.aiAnalysisJson without a new LLM call. */
+  fromCache: boolean;
 }
 
 /** Outcome of post-generation validation (validateGeneratedContent). */
