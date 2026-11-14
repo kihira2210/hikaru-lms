@@ -125,10 +125,81 @@ export interface QuizGenerationResult {
   latencyMs: number;
 }
 
+/** Kind of a recommended course material. */
+export type MaterialKind = 'DOCUMENT' | 'FLASHCARD_DECK';
+
+/** A verified course material recommended by the AI advisor. */
+export interface RecommendedMaterial {
+  id: string;
+  kind: MaterialKind;
+  title: string;
+}
+
+/** A diagnosed knowledge gap with its recommended review materials. */
+export interface KnowledgeGap {
+  concept: string;
+  description: string;
+  relatedMaterials: RecommendedMaterial[];
+}
+
+/** Response of POST /ai/analyze-attempt. */
+export interface AttemptAnalysisResult {
+  knowledge_gaps: KnowledgeGap[];
+  practiceQuestions: GeneratedQuestion[];
+  source: GenerationSource;
+  fromCache: boolean;
+}
+
+/** One submitted answer for POST /content/:id/attempt. */
+export interface AttemptAnswer {
+  questionId: string;
+  selectedOptionId: string | null;
+}
+
+/** Persisted attempt returned by POST /content/:id/attempt. */
+export interface SubmittedAttempt {
+  id: string;
+  quizId: string;
+  score: number;
+  results: { questionId: string; selectedOptionId: string | null; isCorrect: boolean }[];
+}
+
+/**
+ * Content (assessment) API endpoints.
+ */
+export const contentApi = {
+  /**
+   * Submits quiz answers so the backend grades and persists an Attempt.
+   * @param quizId - Quiz ID in the database.
+   * @param answers - One `{ questionId, selectedOptionId }` pair per question.
+   * @returns The persisted attempt (its `id` is required for AI analysis).
+   */
+  submitAttempt: async (quizId: string, answers: AttemptAnswer[]) => {
+    return apiRequest<SubmittedAttempt>(`/content/${encodeURIComponent(quizId)}/attempt`, {
+      method: 'POST',
+      body: JSON.stringify(answers),
+    });
+  },
+};
+
 /**
  * AI Service API endpoints.
  */
 export const aiApi = {
+  /**
+   * Requests (or re-reads from cache) the AI diagnosis of a persisted attempt.
+   * @param attemptId - Attempt ID returned by contentApi.submitAttempt.
+   * @param signal - Optional AbortSignal used for cancel / client-side timeout.
+   * @returns Knowledge gaps with enriched materials and 3 practice questions.
+   */
+  analyzeAttempt: async (attemptId: string, signal?: AbortSignal) => {
+    return apiRequest<AttemptAnalysisResult>('/ai/analyze-attempt', {
+      method: 'POST',
+      body: JSON.stringify({ attemptId }),
+      signal,
+    });
+  },
+
   /**
    * Generates draft quiz questions from source text.
    * The backend controller expects the body wrapped as `{ payload: {...} }`.
