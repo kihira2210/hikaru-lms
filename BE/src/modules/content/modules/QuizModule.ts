@@ -1,7 +1,7 @@
 import { QuizRepository } from '../repositories/QuizRepository';
 import { SubmissionRepository } from '../repositories/SubmissionRepository';
 import { AttemptAnswer, QuizPayload } from '../content.types';
-import { assertCanView, assertOwnerOrAdmin, isInstructor, isOwnerOrAdmin } from '../content.access';
+import { assertCanView, assertOwnerOrAdmin, isContentCreator, isOwnerOrAdmin } from '../content.access';
 import { HttpError, paginated } from '../../../utils/http.util';
 import { buildQuizSnapshot } from '../quiz.snapshot';
 
@@ -42,14 +42,14 @@ export class QuizModule {
   ) {}
 
   /**
-   * Creates a quiz after verifying the caller is a Teacher/Admin.
+   * Creates a quiz after verifying the caller has a content-creator role.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
    * @param payload - Quiz metadata and nested questions.
    * @returns The created quiz.
    */
   async createQuiz(userId: string, role: string, payload: QuizPayload) {
-    if (!isInstructor(role)) throw HttpError.forbidden('Only instructors can create quizzes.');
+    if (!isContentCreator(role)) throw HttpError.forbidden('Your role is not allowed to create quizzes.');
     assertValidQuizPayload(payload);
     return await this.quizRepository.createQuizWithQuestions(userId, payload);
   }

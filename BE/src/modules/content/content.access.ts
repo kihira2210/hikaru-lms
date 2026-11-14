@@ -1,7 +1,11 @@
 import { HttpError } from '../../utils/http.util';
 
-/** System roles allowed to author quizzes and learning materials. */
-const INSTRUCTOR_ROLES = ['TEACHER', 'ORG_ADMIN', 'SYS_ADMIN'];
+/**
+ * System roles allowed to author quizzes and learning materials.
+ * STUDENT is included so learners can build personal study sets; update/delete
+ * rights are still restricted to the owner (or a system admin) by `assertOwnerOrAdmin`.
+ */
+const CONTENT_CREATOR_ROLES = ['STUDENT', 'TEACHER', 'ORG_ADMIN', 'SYS_ADMIN'];
 
 /**
  * Checks whether a system role is the platform administrator.
@@ -15,8 +19,8 @@ export function isSystemAdmin(role: string): boolean {
  * Checks whether a system role may author assessment content.
  * @param role - System role from the JWT.
  */
-export function isInstructor(role: string): boolean {
-  return INSTRUCTOR_ROLES.includes(role);
+export function isContentCreator(role: string): boolean {
+  return CONTENT_CREATOR_ROLES.includes(role);
 }
 
 /**

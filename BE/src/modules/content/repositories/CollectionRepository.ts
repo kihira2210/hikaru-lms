@@ -13,7 +13,32 @@ const SUMMARY_SELECT = {
   creatorId: true,
   isPublic: true,
   createdAt: true,
+  course: { select: { title: true } },
+  creator: { select: { fullName: true } },
 } as const;
+
+/** Raw catalog row as selected by Prisma (relations and optional `_count` not yet flattened). */
+type RawSummaryRow = Omit<ContentSummary, 'type' | 'questionCount' | 'courseTitle' | 'creatorName'> & {
+  course: { title: string } | null;
+  creator: { fullName: string } | null;
+  _count?: { questions?: number; cards?: number };
+};
+
+/**
+ * Flattens a raw Prisma row into a clean, backward-compatible catalog summary.
+ * @param row - Raw row including relations and `_count`.
+ * @param type - Content type of the source table.
+ * @returns The catalog summary with `questionCount`, `courseTitle` and `creatorName`.
+ */
+function toSummary({ course, creator, _count, ...row }: RawSummaryRow, type: ContentType): ContentSummary {
+  return {
+    ...row,
+    type,
+    questionCount: _count?.questions ?? _count?.cards ?? null,
+    courseTitle: course?.title ?? null,
+    creatorName: creator?.fullName ?? null,
+  };
+}
 
 /**
  * Data Access Layer for Collection / CollectionItem entities and the content catalog.
@@ -138,7 +163,7 @@ export class CollectionRepository {
     take: number,
   ): Promise<{ rows: ContentSummary[]; total: number }> {
     const args = { where, select: SUMMARY_SELECT, orderBy: { createdAt: 'desc' as const }, take };
-    const tag = (rows: Omit<ContentSummary, 'type'>[]) => rows.map(row => ({ ...row, type }));
+    const tag = (rows: RawSummaryRow[]) => rows.map(row => toSummary(row, type));
 
     switch (type) {
       case 'QUIZ': {
@@ -146,13 +171,20 @@ export class CollectionRepository {
           ? { AND: [...where.AND, { questions: { some: { difficulty: filter.difficulty } } }] }
           : where;
         const [rows, total] = await Promise.all([
-          this.db.quiz.findMany({ ...args, where: quizWhere }),
+          this.db.quiz.findMany({
+            ...args,
+            where: quizWhere,
+            select: { ...SUMMARY_SELECT, _count: { select: { questions: true } } },
+          }),
           this.db.quiz.count({ where: quizWhere }),
         ]);
         return { rows: tag(rows), total };
       }
       case 'FLASHCARD': {
-        const [rows, total] = await Promise.all([this.db.flashcardDeck.findMany(args), this.db.flashcardDeck.count({ where })]);
+        const [rows, total] = await Promise.all([
+          this.db.flashcardDeck.findMany({ ...args, select: { ...SUMMARY_SELECT, _count: { select: { cards: true } } } }),
+          this.db.flashcardDeck.count({ where }),
+        ]);
         return { rows: tag(rows), total };
       }
       case 'DOCUMENT': {

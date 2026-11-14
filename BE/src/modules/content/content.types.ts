@@ -100,6 +100,12 @@ export interface ContentSummary {
   creatorId: string;
   isPublic: boolean;
   createdAt: Date;
+  /** Number of questions (QUIZ) or cards (FLASHCARD); null for documents and videos. */
+  questionCount: number | null;
+  /** Title of the linked course, or null when the item is not part of a course. */
+  courseTitle: string | null;
+  /** Display name of the creator. */
+  creatorName: string | null;
 }
 
 /** Query filter for GET /content/list and GET /content/search. */
