@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
-import { Check, X, Undo2, ChevronLeft, ChevronRight } from "lucide-react";
+import { AlertCircle, Check, Undo2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Alert, AlertDescription } from "../ui/alert";
 import NavigationHeader from "../shared/NavigationHeader";
 import RelatedStudyMaterial, { StudyItem } from "../shared/RelatedStudyMaterial";
 import { RecommendedMaterial } from "../../services/apiClient";
 import QuizNavigationPanel, { isAnswered } from "./quiz-analysis/QuizNavigationPanel";
 import AttemptAnalysisPanel from "./quiz-analysis/AttemptAnalysisPanel";
 import QuizResultSummary from "./quiz-analysis/QuizResultSummary";
-import { useQuizSubmission } from "./quiz-analysis/useQuizSubmission";
+import QuizOptionList from "./quiz-analysis/QuizOptionList";
+import { useQuizSubmission, type UserAnswers } from "./quiz-analysis/useQuizSubmission";
+import { useQuizLoader } from "./quiz-analysis/useQuizLoader";
 import { useAttemptAnalysis } from "./quiz-analysis/useAttemptAnalysis";
 import { MATERIAL_ROUTES, toStudyItems } from "./quiz-analysis/analysisMappers";
 
@@ -27,40 +30,36 @@ const DEFAULT_STUDY_ITEMS: StudyItem[] = [
 ];
 
 /**
- * Quiz-taking and result view. After submission the attempt is persisted so the learner
- * can request an AI diagnosis of their mistakes with recommended review materials.
+ * Quiz-taking and result view backed by the Content Service. Answers are graded by the
+ * backend (POST /content/:id/attempt) and the persisted attempt can then be diagnosed
+ * by the AI advisor, which recommends review materials.
  */
 export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, currentUser }: ViewQuizProps & any) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [quiz, setQuiz] = useState<any | null>(null);
+  const { quiz, isLoading, error: loadError, reload } = useQuizLoader(contentId);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
-  const [userAnswers, setUserAnswers] = useState<Record<string, string | string[]>>({});
+  const [userAnswers, setUserAnswers] = useState<UserAnswers>({});
+  const questions = useMemo(() => quiz?.questions ?? [], [quiz]);
 
-  const submission = useQuizSubmission(quiz, userAnswers);
+  const submission = useQuizSubmission(contentId, questions, userAnswers);
   const analysis = useAttemptAnalysis(submission.attemptId);
   const { submitted, results, score, isSubmitting } = submission;
 
-  /** Toggles an option; multiple-choice questions keep a set, single-choice keeps one value. */
+  /** Selects one option per question (single-choice); clicking the selection again clears it. */
   const handleSelectAnswer = (questionId: string, answerId: string) => {
-    if (submitted) return;
+    if (submitted || isSubmitting) return;
     setUserAnswers((prev) => {
-      const q = quiz?.questions?.find((x: any) => x.id === questionId);
-      const existing = prev[questionId];
-      const next = { ...prev } as Record<string, any>;
-      if (q?.isMultipleChoice) {
-        const current = Array.isArray(existing) ? [...existing] : [];
-        const idx = current.indexOf(answerId);
-        if (idx >= 0) current.splice(idx, 1);
-        else current.push(answerId);
-        next[questionId] = current;
-      } else if (existing === answerId) {
-        delete next[questionId];
-      } else {
-        next[questionId] = answerId;
-      }
+      const next = { ...prev };
+      if (next[questionId] === answerId) delete next[questionId];
+      else next[questionId] = answerId;
       return next;
     });
   };
+
+  // Start fresh whenever another quiz is opened
+  useEffect(() => {
+    setUserAnswers({});
+    setCurrentIndex(0);
+  }, [contentId]);
 
   /** Clears answers, the submission and any AI diagnosis so the quiz can be retaken. */
   const handleReset = () => {
@@ -73,29 +72,30 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
   /** Opens a recommended material in its matching viewer. */
   const openMaterial = (material: RecommendedMaterial) => onNavigate?.(MATERIAL_ROUTES[material.kind], material.id);
 
-  useEffect(() => {
-    const data = localStorage.getItem("quiz_sets");
-    if (!data) return;
-    try {
-      const target = JSON.parse(data).find((s: any) => s.id === contentId);
-      if (target) setQuiz(target);
-      else onBack();
-    } catch {
-      onBack();
-    }
-  }, [contentId, onBack]);
-
   const studyItems = useMemo(
     () => (analysis.result ? toStudyItems(analysis.result.knowledge_gaps, openMaterial) : DEFAULT_STUDY_ITEMS),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [analysis.result]
   );
 
-  if (!quiz) return <div className="p-10 text-center">Loading...</div>;
+  if (isLoading) return <div className="p-10 text-center" data-testid="quiz-loading">Loading...</div>;
+  if (loadError || !quiz) {
+    return (
+      <div className="p-10 flex flex-col items-center gap-4" data-testid="quiz-load-error">
+        <Alert variant="destructive" className="max-w-xl">
+          <AlertCircle />
+          <AlertDescription>{loadError ?? "Quiz not found."}</AlertDescription>
+        </Alert>
+        <div className="flex gap-3">
+          <Button variant="outline" onClick={onBack} data-testid="quiz-back-btn">Back</Button>
+          <Button onClick={() => void reload()} data-testid="quiz-retry-btn">Retry</Button>
+        </div>
+      </div>
+    );
+  }
 
-  const questions = quiz.questions || [];
   const activeQuestion = questions[currentIndex] ?? questions[0];
-  const answeredCount = questions.filter((q: any) => isAnswered(userAnswers[q.id])).length;
+  const answeredCount = questions.filter((q) => isAnswered(userAnswers[q.id])).length;
   const progressPercent = Math.round(((currentIndex + 1) / Math.max(1, questions.length)) * 100);
   const allAnswered = answeredCount === questions.length;
   const goTo = (index: number) => setCurrentIndex(Math.min(questions.length - 1, Math.max(0, index)));
@@ -144,33 +144,17 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
             <div>
               <Label className="text-gray-600 font-medium">Question</Label>
               <div className="mt-2 text-[19px] font-medium text-gray-900">{activeQuestion?.text}</div>
-              <div className="text-sm text-gray-500 mt-2">{activeQuestion?.isMultipleChoice ? "Multiple choice - select all that apply" : "Single choice - choose one"}</div>
+              <div className="text-sm text-gray-500 mt-2">Single choice - choose one</div>
             </div>
 
-            <div className="space-y-3">
-              {activeQuestion?.answers.map((ans: any, idx: number) => {
-                const ua = userAnswers[activeQuestion.id];
-                const selected = Array.isArray(ua) ? ua.includes(ans.id) : ua === ans.id;
-                const correct = !!ans.isCorrect;
-                const wrongSelected = submitted && selected && !correct;
-                const showCorrect = submitted && correct;
-                return (
-                  <button
-                    key={ans.id}
-                    onClick={() => handleSelectAnswer(activeQuestion.id, ans.id)}
-                    className={`w-full text-left px-4 py-3 rounded-[8px] border transition-transform duration-150 transform flex items-center gap-4 ${wrongSelected ? "bg-red-50 border-red-400 text-red-800 shadow-sm -translate-y-0.5" : showCorrect ? "bg-[#E6F0FF] border-[#007BFF] text-gray-900 shadow-sm" : selected ? "bg-green-50 border-green-500 text-green-800 shadow-md scale-[1.01]" : "bg-white text-gray-900 border-[#DDDDDD] hover:bg-[#F5F5F5] hover:shadow-sm hover:-translate-y-0.5"}`}
-                    data-testid={`quiz-option-${idx}`}
-                  >
-                    <div className={`w-8 h-8 rounded-full flex items-center justify-center font-semibold border ${selected ? "bg-white text-[#007BFF] border-[#007BFF]" : "bg-gray-100 text-gray-700 border-gray-200"}`}>{String.fromCharCode(65 + idx)}</div>
-                    <div className="flex-1 text-sm md:text-base">{ans.text}</div>
-                    <div className="ml-2">
-                      {showCorrect && <Check className="w-5 h-5 text-[#007BFF]" />}
-                      {wrongSelected && <X className="w-5 h-5 text-red-600" />}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            {activeQuestion && (
+              <QuizOptionList
+                question={activeQuestion}
+                selectedOptionId={userAnswers[activeQuestion.id]}
+                result={results?.perQuestion[activeQuestion.id]}
+                onSelect={(optionId) => handleSelectAnswer(activeQuestion.id, optionId)}
+              />
+            )}
 
             <div className="flex items-center justify-between pt-4">
               <div className="flex items-center gap-2">
@@ -188,7 +172,7 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
                 </Button>
                 <Button
                   onClick={() => void submission.submit()}
-                  disabled={!allAnswered || isSubmitting || submitted}
+                  disabled={!allAnswered || isSubmitting || submitted || questions.length === 0}
                   className="bg-[#49bbbd] text-white hover:bg-[#3a9a9c] relative overflow-hidden"
                   data-testid="quiz-submit-btn"
                 >
@@ -209,18 +193,25 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
               </div>
             </div>
 
-            {submitted && score !== null && (
+            {submission.submitError && (
+              <Alert variant="destructive" data-testid="quiz-submit-error">
+                <AlertCircle />
+                <AlertDescription>{submission.submitError}</AlertDescription>
+              </Alert>
+            )}
+
+            {submitted && score !== null && results && activeQuestion && (
               <>
                 <QuizResultSummary
                   score={score}
-                  totalQuestions={questions.length}
+                  totalQuestions={results.total}
                   activeQuestion={activeQuestion}
-                  activeResult={results?.perQuestion[activeQuestion.id]}
+                  activeResult={results.perQuestion[activeQuestion.id]}
                 />
                 <AttemptAnalysisPanel
                   analysis={analysis}
-                  persistStatus={submission.persistStatus}
-                  hasMistakes={score < questions.length}
+                  attemptId={submission.attemptId}
+                  hasMistakes={score < results.total}
                   onOpenMaterial={openMaterial}
                 />
               </>

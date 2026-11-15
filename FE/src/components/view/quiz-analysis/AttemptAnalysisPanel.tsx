@@ -7,11 +7,11 @@ import { Alert, AlertDescription } from "../../ui/alert";
 import { RecommendedMaterial } from "../../../services/apiClient";
 import PracticeQuestionList from "./PracticeQuestionList";
 import type { AttemptAnalysis } from "./useAttemptAnalysis";
-import type { PersistStatus } from "./useQuizSubmission";
 
 interface AttemptAnalysisPanelProps {
   analysis: AttemptAnalysis;
-  persistStatus: PersistStatus;
+  /** Real backend attempt ID; the AI analysis needs a persisted attempt. */
+  attemptId: string | null;
   hasMistakes: boolean;
   onOpenMaterial: (material: RecommendedMaterial) => void;
 }
@@ -19,9 +19,9 @@ interface AttemptAnalysisPanelProps {
 /**
  * Result-view panel of the Student Adaptive Learning Advisor: the "Analyze with AI" trigger,
  * the loading state, errors with retry, knowledge gaps and the targeted practice questions.
- * @param props - Analysis hook state, persistence status of the attempt and navigation callback.
+ * @param props - Analysis hook state, persisted attempt ID and navigation callback.
  */
-export default function AttemptAnalysisPanel({ analysis, persistStatus, hasMistakes, onOpenMaterial }: AttemptAnalysisPanelProps) {
+export default function AttemptAnalysisPanel({ analysis, attemptId, hasMistakes, onOpenMaterial }: AttemptAnalysisPanelProps) {
   const { status, result, errorMessage, progressMessage, elapsedSeconds } = analysis;
 
   if (!hasMistakes) {
@@ -32,7 +32,7 @@ export default function AttemptAnalysisPanel({ analysis, persistStatus, hasMista
     );
   }
 
-  const canAnalyze = persistStatus === "saved";
+  const canAnalyze = attemptId !== null;
   const showTrigger = status === "idle" || status === "error" || status === "timeout";
 
   return (
@@ -45,7 +45,7 @@ export default function AttemptAnalysisPanel({ analysis, persistStatus, hasMista
           <Button
             onClick={() => void analysis.analyze()}
             disabled={!canAnalyze}
-            title={canAnalyze ? undefined : "Sign in and submit this quiz online to enable AI analysis."}
+            title={canAnalyze ? undefined : "Submit this quiz to enable AI analysis."}
             className="bg-[#49bbbd] text-white hover:bg-[#3a9a9c]"
             data-testid="analyze-attempt-btn"
           >
@@ -53,12 +53,6 @@ export default function AttemptAnalysisPanel({ analysis, persistStatus, hasMista
           </Button>
         )}
       </div>
-
-      {persistStatus === "unavailable" && (
-        <p className="mt-2 text-xs text-gray-500" data-testid="analysis-unavailable">
-          This attempt was not saved to the server, so AI analysis is unavailable.
-        </p>
-      )}
 
       {status === "loading" && (
         <div className="mt-4 space-y-3" data-testid="analysis-loading" aria-live="polite">

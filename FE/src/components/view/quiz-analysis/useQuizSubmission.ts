@@ -1,92 +1,72 @@
 import { useCallback, useState } from "react";
-import { AttemptAnswer, contentApi } from "../../../services/apiClient";
-import { computeQuizResults } from "../../../utils/quizScoring";
-
-/** Whether the submitted attempt was persisted in the backend database. */
-export type PersistStatus = "idle" | "saving" | "saved" | "unavailable";
+import { contentApi } from "../../../services/contentApi";
+import type { AttemptAnswer } from "../../../types/content";
+import type { Question } from "../../create/quiz/quiz.types";
+import { toErrorMessage } from "../../create/quiz/quizApiMappers";
+import { buildQuizResults, type QuizResults } from "../../../utils/quizScoring";
 
 /** Minimum duration of the submit animation, kept from the original UX. */
 const MIN_SUBMIT_ANIMATION_MS = 1_500;
 
-type UserAnswers = Record<string, string | string[]>;
-type QuizResults = ReturnType<typeof computeQuizResults>;
+/** Selected option ID keyed by question ID (single-choice). */
+export type UserAnswers = Record<string, string>;
 
 /**
- * Converts local answers into the backend payload (one selected option per question).
- * The backend grades single-answer questions, so only the first selection is sent.
- * @param quiz - Quiz being taken.
+ * Converts local selections into the backend payload (one entry per question,
+ * `null` for unanswered questions so the backend can grade every question).
+ * @param questions - Questions of the quiz being taken.
  * @param userAnswers - Selections keyed by question ID.
+ * @returns The body of POST /content/:id/attempt.
  */
-export const toAttemptAnswers = (quiz: any, userAnswers: UserAnswers): AttemptAnswer[] =>
-  (quiz?.questions ?? []).map((q: any) => {
-    const selection = userAnswers[q.id];
-    const first = Array.isArray(selection) ? selection[0] : selection;
-    return { questionId: q.id, selectedOptionId: first ?? null };
-  });
-
-/** Marks a locally stored quiz as completed (legacy demo progress behavior). */
-const markLocalProgressComplete = (quizId: string) => {
-  try {
-    const existing = localStorage.getItem("quiz_sets");
-    if (!existing) return;
-    const parsed: any[] = JSON.parse(existing);
-    const target = parsed.find((s) => s.id === quizId);
-    if (!target) return;
-    target.progress = 100;
-    localStorage.setItem("quiz_sets", JSON.stringify(parsed));
-  } catch (err) {
-    console.error("Failed to update local quiz progress", err);
-  }
-};
+export const toAttemptAnswers = (questions: Question[], userAnswers: UserAnswers): AttemptAnswer[] =>
+  questions.map((q) => ({ questionId: q.id, selectedOptionId: userAnswers[q.id] ?? null }));
 
 /**
- * Handles quiz submission: local scoring for instant feedback plus persisting the
- * attempt via POST /content/:id/attempt so it can later be analyzed by the AI advisor.
- * @param quiz - Quiz being taken.
+ * Handles quiz submission with server-side grading: the attempt is graded and
+ * persisted by POST /content/:id/attempt, then the answer key is fetched from
+ * GET /content/attempts/:id so the view can highlight the correct options.
+ * @param quizId - ID of the quiz being taken.
+ * @param questions - Questions of the quiz being taken.
  * @param userAnswers - Selections keyed by question ID.
- * @returns Submission state plus `submit` and `reset` actions.
+ * @returns Submission state (results, attemptId, error) plus `submit` and `reset` actions.
  */
-export function useQuizSubmission(quiz: any, userAnswers: UserAnswers) {
+export function useQuizSubmission(quizId: string, questions: Question[], userAnswers: UserAnswers) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [results, setResults] = useState<QuizResults | null>(null);
-  const [attemptId, setAttemptId] = useState<string | null>(null);
-  const [persistStatus, setPersistStatus] = useState<PersistStatus>("idle");
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  /** Grades locally, persists the attempt and waits for the minimum animation time. */
+  /** Submits the answers and derives every result field from the backend response. */
   const submit = useCallback(async () => {
-    if (!quiz || isSubmitting) return;
+    if (questions.length === 0 || isSubmitting) return;
     setIsSubmitting(true);
-    setPersistStatus("saving");
+    setSubmitError(null);
 
-    const [persisted] = await Promise.allSettled([
-      contentApi.submitAttempt(quiz.id, toAttemptAnswers(quiz, userAnswers)),
-      new Promise((resolve) => setTimeout(resolve, MIN_SUBMIT_ANIMATION_MS)),
-    ]);
-
-    if (persisted.status === "fulfilled") {
-      setAttemptId(persisted.value.id);
-      setPersistStatus("saved");
-    } else {
-      // Local-only quizzes (not in the database) or offline sessions cannot be analyzed.
-      console.warn("Attempt was not persisted; AI analysis disabled.", persisted.reason);
-      setAttemptId(null);
-      setPersistStatus("unavailable");
-    }
-
+    const minAnimation = new Promise((resolve) => setTimeout(resolve, MIN_SUBMIT_ANIMATION_MS));
     try {
-      setResults(computeQuizResults(quiz, userAnswers));
-      markLocalProgressComplete(quiz.id);
+      // 1. Backend grades and persists the attempt (single source of truth for the score)
+      const attempt = await contentApi.submitAttempt(quizId, toAttemptAnswers(questions, userAnswers));
+
+      // 2. Best-effort answer key; grading results stay valid even if this request fails
+      const detail = await contentApi.getAttemptById(attempt.id).catch((err) => {
+        console.warn("Attempt answer key unavailable; correct options will not be highlighted.", err);
+        return null;
+      });
+
+      await minAnimation;
+      setResults(buildQuizResults(attempt, detail));
     } catch (err) {
-      console.error("Failed to compute quiz results", err);
+      console.error("Failed to submit quiz attempt", err);
+      await minAnimation;
+      setSubmitError(toErrorMessage(err, "Failed to submit your answers. Please try again."));
+    } finally {
+      setIsSubmitting(false);
     }
-    setIsSubmitting(false);
-  }, [quiz, userAnswers, isSubmitting]);
+  }, [quizId, questions, userAnswers, isSubmitting]);
 
   /** Clears the submission so the learner can retake the quiz. */
   const reset = useCallback(() => {
     setResults(null);
-    setAttemptId(null);
-    setPersistStatus("idle");
+    setSubmitError(null);
     setIsSubmitting(false);
   }, []);
 
@@ -95,8 +75,9 @@ export function useQuizSubmission(quiz: any, userAnswers: UserAnswers) {
     isSubmitting,
     results,
     score: results?.correctCount ?? null,
-    attemptId,
-    persistStatus,
+    /** Real attempt ID from the backend; enables the AI analysis immediately. */
+    attemptId: results?.attemptId ?? null,
+    submitError,
     submit,
     reset,
   };
