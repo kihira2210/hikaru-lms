@@ -16,7 +16,8 @@ interface QuestionEditorProps {
 }
 
 /**
- * Controlled editor for a single question: type toggle, question text and answer options.
+ * Controlled editor for a single-choice question: question text and answer options
+ * (exactly one option can be marked correct).
  * Every edit produces a new Question object passed to `onChange`.
  */
 export default function QuestionEditor({
@@ -25,18 +26,14 @@ export default function QuestionEditor({
   showErrors,
   testIdPrefix = "quiz-editor",
 }: QuestionEditorProps) {
-  const { answers, isMultipleChoice } = question;
-  const correctCount = answers.filter((a) => a.isCorrect).length;
+  const { answers } = question;
 
-  /** Toggles a correct answer, enforcing a single correct option in single-choice mode. */
-  const toggleCorrect = (ansId: string) => {
+  /** Marks one answer as correct and unchecks all others (single-choice MCQ). */
+  const selectCorrect = (ansId: string) => {
     onChange({
       ...question,
-      answers: answers.map((a) =>
-        isMultipleChoice
-          ? a.id === ansId ? { ...a, isCorrect: !a.isCorrect } : a
-          : { ...a, isCorrect: a.id === ansId }
-      ),
+      isMultipleChoice: false,
+      answers: answers.map((a) => ({ ...a, isCorrect: a.id === ansId })),
     });
   };
 
@@ -54,49 +51,16 @@ export default function QuestionEditor({
     onChange({ ...question, answers: [...answers, { id: uuidv4(), text: "", isCorrect: false, color }] });
   };
 
-  /** Switches question type; when going to single choice, keeps only the first correct answer. */
-  const changeType = (isMulti: boolean) => {
-    const firstCorrect = answers.findIndex((a) => a.isCorrect);
-    onChange({
-      ...question,
-      isMultipleChoice: isMulti,
-      answers: isMulti
-        ? answers
-        : answers.map((a, i) => ({ ...a, isCorrect: firstCorrect !== -1 && i === firstCorrect })),
-    });
-  };
-
-  const typeBtnClass = (active: boolean) =>
-    `px-4 py-2 text-sm font-semibold rounded-md transition-all ${
-      active ? "bg-white text-[#545ae8] shadow-sm" : "text-gray-500 hover:text-gray-700 cursor-pointer"
-    }`;
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-end">
-        {showErrors && isMultipleChoice && correctCount < 2 && (
-          <span className="text-red-500 text-sm font-medium mr-4">
-            Multiple Choice needs 2+ correct answers
-          </span>
-        )}
-        <div className="flex bg-gray-100 p-1 rounded-lg">
-          <button
-            data-testid={`${testIdPrefix}-single-choice-btn`}
-            onClick={() => changeType(false)}
-            className={typeBtnClass(!isMultipleChoice)}
-            style={!isMultipleChoice ? { color: QUIZ_COLOR } : {}}
-          >
-            Single Choice
-          </button>
-          <button
-            data-testid={`${testIdPrefix}-multiple-choice-btn`}
-            onClick={() => changeType(true)}
-            className={typeBtnClass(isMultipleChoice)}
-            style={isMultipleChoice ? { color: QUIZ_COLOR } : {}}
-          >
-            Multiple Choice
-          </button>
-        </div>
+        <span
+          data-testid={`${testIdPrefix}-single-choice-label`}
+          className="px-4 py-2 text-sm font-semibold rounded-md bg-gray-100"
+          style={{ color: QUIZ_COLOR }}
+        >
+          Single Choice · select one correct answer
+        </span>
       </div>
 
       <div className="space-y-2">
@@ -126,10 +90,12 @@ export default function QuestionEditor({
               <button
                 type="button"
                 data-testid={`${testIdPrefix}-answer-correct-${i}`}
-                onClick={() => toggleCorrect(ans.id)}
-                className={`w-12 h-12 min-w-[3rem] min-h-[3rem] flex items-center justify-center border-2 transition-all duration-200 shrink-0 cursor-pointer ${
-                  isMultipleChoice ? "rounded-md" : "rounded-full"
-                } ${ans.isCorrect ? "text-gray-300" : "text-white"}`}
+                role="radio"
+                aria-checked={ans.isCorrect}
+                onClick={() => selectCorrect(ans.id)}
+                className={`w-12 h-12 min-w-[3rem] min-h-[3rem] flex items-center justify-center border-2 rounded-full transition-all duration-200 shrink-0 cursor-pointer ${
+                  ans.isCorrect ? "text-gray-300" : "text-white"
+                }`}
                 title={ans.isCorrect ? "Correct Answer" : "Mark as Correct"}
               >
                 <Check

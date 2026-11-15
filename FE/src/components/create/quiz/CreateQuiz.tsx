@@ -1,16 +1,19 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { v4 as uuidv4 } from "uuid";
 import { Button } from "../../ui/button";
-import { Input } from "../../ui/input";
-import { Label } from "../../ui/label";
-import { Loader2, PenLine, Sparkles } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
+import { Alert, AlertDescription } from "../../ui/alert";
+import { contentApi } from "../../../services/contentApi";
 import QuestionSidebar from "./QuestionSidebar";
 import QuestionEditor from "./QuestionEditor";
 import AIGeneratePanel, { AIGenerateForm } from "./AIGeneratePanel";
 import AIDraftReview from "./AIDraftReview";
+import EditorModeToggle, { EditorMode } from "./EditorModeToggle";
+import QuizTitleField from "./QuizTitleField";
 import { useAIQuizGeneration } from "./useAIQuizGeneration";
 import { useDraftQuestions } from "./useDraftQuestions";
 import { createEmptyQuestion, findFirstInvalidQuestion, mergeAcceptedQuestions } from "./quizMappers";
+import { mapQuestionsToQuizPayload, toErrorMessage } from "./quizApiMappers";
 import { Question, QUESTIONS_PER_PAGE, QUIZ_COLOR } from "./quiz.types";
 
 interface QuizProps {
@@ -20,8 +23,6 @@ interface QuizProps {
   onSuccess?: (contentId: string) => void;
 }
 
-type EditorMode = "manual" | "ai";
-
 const DEFAULT_AI_FORM: AIGenerateForm = { sourceText: "", numberOfQuestions: 5, difficulty: "NORMAL" };
 
 /** Returns the 1-based sidebar page that contains the given question index. */
@@ -29,7 +30,8 @@ const pageOf = (index: number) => Math.floor(index / QUESTIONS_PER_PAGE) + 1;
 
 /**
  * Quiz creation container. Owns the quiz state and orchestrates manual editing,
- * AI generation and the human-in-the-loop draft merge. Saving still uses localStorage.
+ * AI generation and the human-in-the-loop draft merge, then persists the quiz
+ * through POST /content/quiz.
  */
 export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: QuizProps) {
   const [title, setTitle] = useState("");
@@ -39,6 +41,8 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
   const [sidebarPage, setSidebarPage] = useState(1);
   const [mode, setMode] = useState<EditorMode>("manual");
   const [aiForm, setAiForm] = useState<AIGenerateForm>(DEFAULT_AI_FORM);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const generation = useAIQuizGeneration();
   const draftState = useDraftQuestions();
@@ -57,6 +61,7 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
     setSidebarPage(1);
     setMode("manual");
     setAiForm(DEFAULT_AI_FORM);
+    setSaveError(null);
     clearDrafts();
     resetGeneration();
   }, [clearDrafts, resetGeneration]);
@@ -132,12 +137,19 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
     setMode("manual");
   };
 
-  // --- SAVE (localStorage, unchanged behavior) ---
-  /** Validates title and questions, then persists the quiz to localStorage. */
-  const handleSave = () => {
+  // --- SAVE ---
+  /**
+   * Validates title and questions, then creates the quiz in the backend.
+   * Temporary client UUIDs are stripped (no persisted IDs) so every row is inserted.
+   * On success the backend-generated quiz ID is passed to `onSuccess`.
+   */
+  const handleSave = async () => {
+    if (isSaving) return;
     setShowErrors(true);
+    setSaveError(null);
     if (!title.trim()) return alert("Please enter a quiz title.");
 
+    // 1. Client-side validation: jump to the first invalid question
     const invalid = findFirstInvalidQuestion(questions);
     if (invalid) {
       setActiveQuestionId(questions[invalid.index].id);
@@ -146,30 +158,22 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
       return alert(invalid.message);
     }
 
+    // 2. Persist through the Content Service and hand the real ID to the parent
+    setIsSaving(true);
     try {
-      const newSet = {
-        id: uuidv4(),
-        title: title.trim(),
-        type: "quiz",
-        questionCount: questions.length,
-        questions,
-        createdAt: new Date().toISOString(),
-      };
-      const existing = JSON.parse(localStorage.getItem("quiz_sets") || "[]");
-      localStorage.setItem("quiz_sets", JSON.stringify([newSet, ...existing]));
+      const createdQuiz = await contentApi.createQuiz(mapQuestionsToQuizPayload({ title }, questions));
       alert("Quiz created successfully!");
-      onSuccess?.(newSet.id);
       resetAllData();
-    } catch {
-      alert("Failed to save quiz.");
+      onSuccess?.(createdQuiz.id);
+    } catch (err) {
+      console.error("Failed to create quiz", err);
+      setSaveError(toErrorMessage(err, "Failed to save quiz. Please try again."));
+    } finally {
+      setIsSaving(false);
     }
   };
 
   const activeDraftCount = drafts.filter((d) => d.reviewStatus !== "rejected").length;
-  const modeBtnClass = (active: boolean) =>
-    `flex items-center gap-2 px-4 py-2 text-sm font-semibold rounded-md transition-all cursor-pointer ${
-      active ? "bg-white shadow-sm" : "text-gray-500 hover:text-gray-700"
-    }`;
 
   return (
     <div className="w-full bg-white rounded-[20px] shadow-xl border border-gray-200 flex overflow-hidden min-h-[750px] font-['Poppins',sans-serif]">
@@ -188,35 +192,8 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
       <div className="flex-1 flex flex-col bg-white overflow-y-auto">
         <div className="p-8 flex flex-col items-center w-full">
           <div className="w-full max-w-4xl space-y-8 pb-10">
-            <div className="space-y-2">
-              <Label className="text-lg font-bold text-gray-800">
-                Quiz Title <span style={{ color: "red" }}>*</span>
-              </Label>
-              <Input
-                data-testid="quiz-title-input"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Enter a title for your quiz..."
-                className={`h-14 text-lg px-4 rounded-xl border-gray-200 focus:border-[#545ae8] focus:ring-0 ${
-                  showErrors && !title.trim() ? "border-red-500 ring-1 ring-red-500" : ""
-                }`}
-              />
-            </div>
-
-            <div className="flex bg-gray-100 p-1 rounded-lg w-fit">
-              <button data-testid="quiz-mode-manual-btn" onClick={() => setMode("manual")} className={modeBtnClass(mode === "manual")} style={mode === "manual" ? { color: QUIZ_COLOR } : {}}>
-                <PenLine className="w-4 h-4" /> Manual
-              </button>
-              <button data-testid="quiz-mode-ai-btn" onClick={() => setMode("ai")} className={modeBtnClass(mode === "ai")} style={mode === "ai" ? { color: QUIZ_COLOR } : {}}>
-                {generation.isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                Generate with AI
-                {activeDraftCount > 0 && (
-                  <span className="ml-1 rounded-full px-2 text-xs text-white" style={{ backgroundColor: QUIZ_COLOR }}>
-                    {activeDraftCount}
-                  </span>
-                )}
-              </button>
-            </div>
+            <QuizTitleField value={title} onChange={setTitle} showErrors={showErrors} disabled={isSaving} />
+            <EditorModeToggle mode={mode} onChange={setMode} isGenerating={generation.isLoading} draftCount={activeDraftCount} />
 
             {mode === "manual" ? (
               <QuestionEditor question={activeQuestion} onChange={updateActiveQuestion} showErrors={showErrors} />
@@ -227,15 +204,21 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
               </>
             )}
 
-            <div className="pt-10">
+            <div className="pt-10 space-y-4">
+              {saveError && (
+                <Alert variant="destructive" data-testid="quiz-save-error">
+                  <AlertCircle />
+                  <AlertDescription>{saveError}</AlertDescription>
+                </Alert>
+              )}
               <Button
                 data-testid="quiz-save-btn"
-                onClick={handleSave}
-                disabled={generation.isLoading}
-                className="h-[60px] w-[60%] mx-auto block rounded-[12px] cursor-pointer"
+                onClick={() => void handleSave()}
+                disabled={generation.isLoading || isSaving}
+                className="h-[60px] w-[60%] mx-auto flex items-center justify-center rounded-[12px] cursor-pointer"
                 style={{ backgroundColor: QUIZ_COLOR }}
               >
-                Create Quiz
+                {isSaving ? <><Loader2 className="w-5 h-5 mr-2 animate-spin" /> Saving...</> : "Create Quiz"}
               </Button>
             </div>
           </div>

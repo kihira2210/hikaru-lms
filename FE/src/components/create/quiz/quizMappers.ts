@@ -33,16 +33,14 @@ export const createEmptyQuestion = (): Question => ({
 /**
  * Checks whether a question is structurally complete and savable.
  * @param q - The question to validate.
- * @returns True when text, answers and correct-answer rules are satisfied.
+ * @returns True when text and answers are filled and exactly one answer is correct.
  */
 export const validateQuestion = (q: Question): boolean => {
   if (!q.text.trim()) return false;
   if (q.answers.length < 2) return false;
   if (q.answers.some((a) => !a.text.trim())) return false;
-  const correctCount = q.answers.filter((a) => a.isCorrect).length;
-  if (correctCount === 0) return false;
-  if (q.isMultipleChoice && correctCount < 2) return false;
-  return true;
+  // Single-choice MCQ: exactly one correct option (matches backend grading and AI schema)
+  return q.answers.filter((a) => a.isCorrect).length === 1;
 };
 
 /**
@@ -63,8 +61,7 @@ export const findFirstInvalidQuestion = (
     if (q.answers.length < 2)
       return { index: i, message: `Question ${n} needs at least 2 filled answers.` };
     if (correctCount === 0) return { index: i, message: `Question ${n} needs a correct answer.` };
-    if (q.isMultipleChoice && correctCount < 2)
-      return { index: i, message: `Question ${n} (Multiple Choice) needs at least 2 correct answers.` };
+    if (correctCount > 1) return { index: i, message: `Question ${n} must have exactly one correct answer.` };
   }
   return null;
 };
@@ -84,17 +81,19 @@ export const isBlankQuestion = (q: Question): boolean =>
 export const mapGeneratedToDraft = (
   generated: GeneratedQuestion
 ): DraftQuestion => {
+  // Single-choice MCQ: keep only the first option flagged as correct
+  const firstCorrect = generated.options.findIndex((opt) => opt.isAnswer);
   const answers: AnswerOption[] = generated.options.map((opt, i) => ({
     id: uuidv4(),
     text: opt.content,
-    isCorrect: opt.isAnswer,
+    isCorrect: i === firstCorrect,
     color: CARD_COLORS[i % CARD_COLORS.length],
   }));
   return {
     id: uuidv4(),
     text: generated.content,
     answers,
-    isMultipleChoice: answers.filter((a) => a.isCorrect).length > 1,
+    isMultipleChoice: false,
     difficulty: generated.difficulty,
     explanation: generated.explanation,
     evidenceQuote: generated.evidence_quote,

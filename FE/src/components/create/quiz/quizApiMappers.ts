@@ -101,3 +101,12 @@ export const mapQuestionsToQuizPayload = (
     })
   ),
 });
+
+/**
+ * Extracts a user-facing message from a failed API call.
+ * @param err - Error thrown by `apiRequest` (usually an ApiError) or any unknown value.
+ * @param fallback - Message used when the error carries no readable text.
+ * @returns A non-empty, displayable error message.
+ */
+export const toErrorMessage = (err: unknown, fallback: string): string =>
+  err instanceof Error && err.message.trim() ? err.message : fallback;
