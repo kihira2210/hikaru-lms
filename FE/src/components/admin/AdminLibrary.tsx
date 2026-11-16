@@ -1,59 +1,15 @@
-import { useState, useEffect, useCallback } from "react";
+import { useRef, useState } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
-import { Search, Filter, FileText, Video, HelpCircle, Layers, Share2, Lock } from "lucide-react";
-import { Card } from "../ui/card";
+import { AlertCircle, Filter, Search } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
-import { Badge } from "../ui/badge";
+import { Alert, AlertDescription } from "../ui/alert";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
-
-// --- INTERFACES ---
-interface FlashcardSet {
-  id: string;
-  title: string;
-  description: string;
-  cards: { front: string; back: string }[];
-  createdAt?: string;
-}
-
-interface DocumentSet {
-  id: string;
-  title: string;
-  description: string;
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  createdAt: string;
-}
-
-interface VideoSet {
-  id: string;
-  title: string;
-  description: string;
-  sourceType: "upload" | "youtube";
-  createdAt: string;
-}
-
-interface QuizSet {
-  id: string;
-  title: string;
-  type: "quiz";
-  questionCount: number;
-  questions: any[];
-  createdAt: string;
-}
-
-interface ContentItem {
-  id: string;
-  contentId: string;
-  title: string;
-  type: "flashcard" | "document" | "quiz" | "video";
-  organization: string;
-  isPublic: boolean;
-  views: number;
-  createdBy: string;
-  createdAt?: string;
-}
+import type { ContentKind } from "../../types/content";
+import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
+import { useContentLibrary, type LibraryItem } from "../shared/useContentLibrary";
+import LibraryContentCard from "./LibraryContentCard";
+import HistoryContentPanel from "../user/HistoryContentPanel";
 
 interface AdminLibraryProps {
   onNavigate: (page: string, data?: any) => void;
@@ -61,158 +17,105 @@ interface AdminLibraryProps {
   currentUser?: { name: string; email: string; avatar?: string };
 }
 
+/** Tabs rendered below "All Content", each filtering by one content kind. */
+const KIND_TABS: ContentKind[] = ["quiz", "document", "video", "flashcard"];
+
+/**
+ * Admin content library backed by the Content Service catalog
+ * (GET /content/list, GET /content/search, DELETE /content/:id).
+ * Editors are rendered inline because the app router has no dedicated edit route.
+ */
 export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: AdminLibraryProps) {
-  const [currentPage] = useState("library");
   const [searchQuery, setSearchQuery] = useState("");
-  const [contentItems, setContentItems] = useState<ContentItem[]>([]);
+  const { items, isLoading, error, reload, deleteItem } = useContentLibrary({ query: searchQuery });
+  const [editing, setEditing] = useState<{ id: string; kind: ContentKind } | null>(null);
+  // Filled by the active editor with its unsaved-changes check
+  const unsavedCheckRef = useRef<(() => boolean) | null>(null);
 
-  // --- LOAD DATA FROM LOCALSTORAGE ---
-  const loadLocalData = useCallback(() => {
-    let allContent: ContentItem[] = [];
-
-    // 1. Load Flashcards
-    const flashData = localStorage.getItem("flashcards_sets");
-    if (flashData) {
-      try {
-        const rawFlash: FlashcardSet[] = JSON.parse(flashData);
-        const formattedFlash: ContentItem[] = rawFlash.map((set) => ({
-          id: set.id,
-          contentId: set.id,
-          title: set.title,
-          type: "flashcard",
-          organization: "Flashcard Set",
-          isPublic: false,
-          views: 0,
-          createdBy: "User",
-          createdAt: set.createdAt || new Date().toISOString(),
-        }));
-        allContent = [...allContent, ...formattedFlash];
-      } catch (error) {
-        console.error("Error parsing Flashcard data:", error);
-      }
+  /** Leaves the inline editor, asking first when it reports unsaved changes. */
+  const guardedNavigate = (page: string, data?: any) => {
+    if (editing && unsavedCheckRef.current?.()) {
+      if (!window.confirm("You have unsaved changes. Are you sure you want to leave? Your changes will be lost.")) return;
     }
-
-    // 2. Load Documents
-    const docData = localStorage.getItem("documents_sets");
-    if (docData) {
-      try {
-        const rawDocs: DocumentSet[] = JSON.parse(docData);
-        const formattedDocs: ContentItem[] = rawDocs.map((doc) => ({
-          id: doc.id,
-          contentId: doc.id,
-          title: doc.title,
-          type: "document",
-          organization: "Document",
-          isPublic: true,
-          views: 0,
-          createdBy: "User",
-          createdAt: doc.createdAt,
-        }));
-        allContent = [...allContent, ...formattedDocs];
-      } catch (error) {
-        console.error("Error parsing Document data:", error);
-      }
-    }
-
-    // 3. Load Videos
-    const videoData = localStorage.getItem("videos_sets");
-    if (videoData) {
-      try {
-        const rawVideos: VideoSet[] = JSON.parse(videoData);
-        const formattedVideos: ContentItem[] = rawVideos.map((vid) => ({
-          id: vid.id,
-          contentId: vid.id,
-          title: vid.title,
-          type: "video",
-          organization: vid.sourceType === "youtube" ? "YouTube Video" : "Local Video",
-          isPublic: true,
-          views: 0,
-          createdBy: "User",
-          createdAt: vid.createdAt,
-        }));
-        allContent = [...allContent, ...formattedVideos];
-      } catch (error) {
-        console.error("Error parsing Video data:", error);
-      }
-    }
-
-    // 4. Load Quizzes
-    const quizData = localStorage.getItem("quiz_sets");
-    if (quizData) {
-      try {
-        const rawQuizzes: QuizSet[] = JSON.parse(quizData);
-        const formattedQuizzes: ContentItem[] = rawQuizzes.map((quiz) => ({
-          id: quiz.id,
-          contentId: quiz.id,
-          title: quiz.title,
-          type: "quiz",
-          organization: "Quiz Set",
-          isPublic: false,
-          views: 0,
-          createdBy: "User",
-          createdAt: quiz.createdAt,
-        }));
-        allContent = [...allContent, ...formattedQuizzes];
-      } catch (error) {
-        console.error("Error parsing Quiz data:", error);
-      }
-    }
-
-    setContentItems(allContent);
-  }, []);
-
-  useEffect(() => {
-    loadLocalData();
-  }, [loadLocalData]);
-
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case "quiz":
-        return HelpCircle;
-      case "document":
-        return FileText;
-      case "video":
-        return Video;
-      case "flashcard":
-        return Layers;
-      default:
-        return FileText;
-    }
+    unsavedCheckRef.current = null;
+    onNavigate(page, data);
   };
 
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case "quiz":
-        return "bg-[#545ae8]";
-      case "document":
-        return "bg-[#49bbbd]";
-      case "video":
-        return "bg-[#e63946]";
-      case "flashcard":
-        return "bg-[#f48c06]";
-      default:
-        return "bg-gray-400";
+  /** Closes the inline editor and reloads the list so edits/deletions are reflected. */
+  const closeEditor = () => {
+    unsavedCheckRef.current = null;
+    setEditing(null);
+    void reload();
+  };
+
+  /** Opens the inline editor for a content item. */
+  const handleEdit = (id: string, kind: ContentKind) => {
+    unsavedCheckRef.current = null;
+    setEditing({ id, kind });
+  };
+
+  /** Opens the viewer matching the content kind. */
+  const handleOpen = (item: LibraryItem) => onNavigate(CONTENT_TYPE_META[item.kind].viewRoute, item.id);
+
+  /** Confirms and deletes a content item through the backend. */
+  const handleDeleteContent = async (item: LibraryItem) => {
+    if (!window.confirm(`Are you sure you want to delete "${item.title}"? This cannot be undone.`)) return;
+    await deleteItem(item.id);
+  };
+
+  /** Renders the card grid (or a status message) for the given rows. */
+  const renderGrid = (rows: LibraryItem[]) => {
+    if (isLoading) return <div className="py-10 text-center text-gray-500" data-testid="library-loading">Loading content...</div>;
+    if (rows.length === 0) {
+      return (
+        <div className="py-10 text-center text-gray-500" data-testid="library-empty">
+          {searchQuery.trim() ? "No content matches your search." : "No content yet."}
+        </div>
+      );
     }
+    return (
+      <div className="grid grid-cols-3 gap-6">
+        {rows.map((item) => (
+          <LibraryContentCard
+            key={item.id}
+            item={item}
+            onOpen={handleOpen}
+            onEdit={(row) => handleEdit(row.id, row.kind)}
+            onDelete={(row) => void handleDeleteContent(row)}
+          />
+        ))}
+      </div>
+    );
   };
 
   return (
     <div className="min-h-screen bg-white">
-      <NavigationHeader 
-      onNavigate={onNavigate} 
-      onSignOut={onSignOut} 
-      currentPage={currentPage} 
-      isAdmin={true}
-      currentUser={currentUser ?? { name: "Admin" }}
-      
+      <NavigationHeader
+        onNavigate={guardedNavigate}
+        onSignOut={onSignOut}
+        currentPage="library"
+        isAdmin={true}
+        currentUser={currentUser ?? { name: "Admin" }}
       />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
+        {editing ? (
+          <HistoryContentPanel
+            mode="edit"
+            kind={editing.kind}
+            contentId={editing.id}
+            onBack={closeEditor}
+            onEdit={handleEdit}
+            unsavedCheckRef={unsavedCheckRef}
+            onNavigate={guardedNavigate}
+            onSignOut={onSignOut}
+          />
+        ) : (
+        <>
         {/* Header */}
         <div className="flex items-center justify-between mb-12">
           <div>
-            <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">
-              Content Library
-            </h1>
+            <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">Content Library</h1>
             <p className="font-['Poppins',sans-serif] text-[20px] text-[#696984]">
               Browse and manage all content across organizations
             </p>
@@ -220,6 +123,7 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
           <Button
             className="h-[60px] px-8 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]"
             onClick={() => onNavigate("quick-create")}
+            data-testid="library-create-btn"
           >
             Create Content
           </Button>
@@ -234,6 +138,7 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="h-[60px] pl-12 rounded-[80px]"
+              data-testid="library-search-input"
             />
           </div>
           <Button variant="outline" className="h-[60px] px-8 rounded-[80px]">
@@ -241,6 +146,18 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
             Filter
           </Button>
         </div>
+
+        {error && (
+          <Alert variant="destructive" className="mb-8" data-testid="library-error">
+            <AlertCircle />
+            <AlertDescription className="flex items-center justify-between gap-4">
+              <span>{error}</span>
+              <Button variant="outline" size="sm" onClick={() => void reload()} data-testid="library-retry-btn">
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Content Tabs */}
         <Tabs defaultValue="all" className="w-full">
@@ -252,133 +169,15 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
             <TabsTrigger value="flashcard">Flashcards</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="all">
-            <div className="grid grid-cols-3 gap-6">
-              {contentItems.map((item) => {
-                const TypeIcon = getTypeIcon(item.type);
-                return (
-                  <Card
-                      key={item.id}
-                      className="p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] hover:shadow-xl transition-all cursor-pointer"
-                        onClick={() => {
-                          if (item.type === "document") {
-                            onNavigate("view-document", item.contentId ?? item.id);
-                          } else if (item.type === "quiz") {
-                            onNavigate("view-quiz", item.contentId ?? item.id);
-                          } else if (item.type === "video") {
-                            onNavigate("view-video", item.contentId ?? item.id);
-                          } else if (item.type === "flashcard") {
-                            onNavigate("view-flashcard", item.contentId ?? item.id);
-                          } else {
-                            onNavigate("content-interaction", { ...item, type: item.type });
-                          }
-                        }}
-                    >
-                    <div className="flex items-start justify-between mb-4">
-                      <div className={`p-3 rounded-[12px] ${getTypeColor(item.type)} bg-opacity-20`}>
-                        <TypeIcon className="size-6" style={{ color: getTypeColor(item.type).replace("bg-", "#") }} />
-                      </div>
-                      {item.isPublic ? (
-                        <Share2 className="size-5 text-[#49bbbd]" />
-                      ) : (
-                        <Lock className="size-5 text-[#696984]" />
-                      )}
-                    </div>
-
-                    <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-3">
-                      {item.title}
-                    </h3>
-
-                    <div className="space-y-2 mb-4">
-                      <div className="flex items-center justify-between">
-                        <Badge className={`${getTypeColor(item.type)} capitalize`}>
-                          {item.type}
-                        </Badge>
-                        <Badge variant="outline">
-                          {item.isPublic ? "Public" : "Private"}
-                        </Badge>
-                      </div>
-                      <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                        {item.organization}
-                      </p>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-4 border-t">
-                      <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                        By {item.createdBy}
-                      </p>
-                      <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                        {item.views} views
-                      </p>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          </TabsContent>
-
-          {/* Other tab contents would filter by type */}
-          {["quiz", "document", "video", "flashcard"].map((type) => (
-            <TabsContent key={type} value={type}>
-              <div className="grid grid-cols-3 gap-6">
-                {contentItems
-                  .filter((item) => item.type === type)
-                  .map((item) => {
-                    const TypeIcon = getTypeIcon(item.type);
-                    return (
-                      <Card
-                        key={item.id}
-                        className="p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] hover:shadow-xl transition-all cursor-pointer"
-                        onClick={() => {
-                          if (item.type === "document") {
-                            onNavigate("view-document", item.contentId ?? item.id);
-                          } else if (item.type === "quiz") {
-                            onNavigate("view-quiz", item.contentId ?? item.id);
-                          } else if (item.type === "video") {
-                            onNavigate("view-video", item.contentId ?? item.id);
-                          } else if (item.type === "flashcard") {
-                            onNavigate("view-flashcard", item.contentId ?? item.id);
-                          } else {
-                            onNavigate("content-interaction", { ...item, type: item.type });
-                          }
-                        }}
-                      >
-                        <div className="flex items-start justify-between mb-4">
-                          <div className={`p-3 rounded-[12px] ${getTypeColor(item.type)} bg-opacity-20`}>
-                            <TypeIcon className="size-6" style={{ color: getTypeColor(item.type).replace("bg-", "#") }} />
-                          </div>
-                          {item.isPublic ? (
-                            <Share2 className="size-5 text-[#49bbbd]" />
-                          ) : (
-                            <Lock className="size-5 text-[#696984]" />
-                          )}
-                        </div>
-
-                        <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-3">
-                          {item.title}
-                        </h3>
-
-                        <div className="space-y-2 mb-4">
-                          <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                            {item.organization}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center justify-between pt-4 border-t">
-                          <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                            By {item.createdBy}
-                          </p>
-                          <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                            {item.views} views
-                          </p>
-                        </div>
-                      </Card>
-                    );
-                  })}
-              </div>
+          <TabsContent value="all">{renderGrid(items)}</TabsContent>
+          {KIND_TABS.map((kind) => (
+            <TabsContent key={kind} value={kind}>
+              {renderGrid(items.filter((item) => item.kind === kind))}
             </TabsContent>
           ))}
         </Tabs>
+        </>
+        )}
       </div>
     </div>
   );
