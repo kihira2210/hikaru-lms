@@ -4,8 +4,11 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
-import { Trash2 } from "lucide-react";
-import { v4 as uuidv4 } from "uuid";
+import { contentApi } from "../../services/contentApi";
+import { mapCardsToFlashcardPayload } from "../../services/contentMappers";
+import { toErrorMessage } from "./quiz/quizApiMappers";
+import type { FlashcardCard } from "../../types/content";
+import FlashcardCardFields, { createEmptyCard, type CardErrors } from "./flashcard/FlashcardCardFields";
 
 type UnsavedCheckFunction = () => boolean;
 type ResetFunction = () => void;
@@ -14,217 +17,150 @@ interface FlashcardProps {
   onBack: () => void;
   onCheckUnsavedDataRef: React.MutableRefObject<UnsavedCheckFunction | null> | null;
   onResetDataRef: React.MutableRefObject<ResetFunction | null> | null;
+  /** Receives the backend ID of the newly created deck. */
   onSuccess: (contentId: string) => void;
 }
 
-export default function Flashcard({
-  onBack,
-  onCheckUnsavedDataRef,
-  onResetDataRef,
-  onSuccess,
-}: FlashcardProps) {
-  // --- STATE & REFS ---
+/**
+ * Validates every card; both sides are mandatory when creating a deck.
+ * @param cards - Editor cards.
+ * @returns Per-card errors and the index of the first invalid card (-1 if none).
+ */
+const validateCards = (cards: FlashcardCard[]) => {
+  const errors: CardErrors[] = cards.map((card) => ({
+    front: card.front.trim() ? "" : "Front side is required.",
+    back: card.back.trim() ? "" : "Back side is required.",
+  }));
+  const firstInvalid = errors.findIndex((e) => e.front || e.back);
+  return { errors, firstInvalid };
+};
 
+/**
+ * Flashcard deck creation form backed by POST /content/flashcard.
+ * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
+ */
+export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: FlashcardProps) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
-  const titleRef = useRef<HTMLDivElement | null>(null);
+  const [description, setDescription] = useState("");
+  const [cards, setCards] = useState<FlashcardCard[]>([createEmptyCard()]);
+  const [errors, setErrors] = useState<CardErrors[]>([{}]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Refs to store flashcard elements for scrolling
+  const titleRef = useRef<HTMLDivElement | null>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
 
-  const [description, setDescription] = useState("");
-
-  const defaultCard = { front: "", back: "" };
-  const [cards, setCards] = useState([defaultCard]);
-  const [errors, setErrors] = useState<{ front?: string; back?: string }[]>([
-    { front: "", back: "" },
-  ]);
-
-  // --- UTILITY FUNCTIONS ---
-
-  const updateCard = (
-    index: number,
-    field: "front" | "back",
-    value: string
-  ) => {
-    const updated = [...cards];
-    updated[index][field] = value;
-    setCards(updated);
-
-    const updatedErrors = [...errors];
-    updatedErrors[index][field] = "";
-    setErrors(updatedErrors);
+  /** Updates one side of a card immutably and clears its error. */
+  const updateCard = (index: number, field: keyof FlashcardCard, value: string) => {
+    setCards((prev) => prev.map((card, i) => (i === index ? { ...card, [field]: value } : card)));
+    setErrors((prev) => prev.map((err, i) => (i === index ? { ...err, [field]: "" } : err)));
   };
 
   const addCard = () => {
-    setCards([...cards, defaultCard]);
-    setErrors([...errors, { front: "", back: "" }]);
+    setCards((prev) => [...prev, createEmptyCard()]);
+    setErrors((prev) => [...prev, {}]);
   };
 
   const removeCard = (index: number) => {
-    if (cards.length > 1) {
-      const newCards = cards.filter((_, i) => i !== index);
-      const newErrors = errors.filter((_, i) => i !== index);
-      setCards(newCards);
-      setErrors(newErrors);
-
-      // Reset refs array to avoid stale references
-      cardRefs.current = cardRefs.current.filter((_, i) => i !== index);
-    } else {
-      setCards([defaultCard]);
-      setErrors([{ front: "", back: "" }]);
-    }
+    setCards((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : [createEmptyCard()]));
+    setErrors((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== index) : [{}]));
+    cardRefs.current = cardRefs.current.filter((_, i) => i !== index);
   };
 
+  /** Clears the whole form back to a single blank card. */
   const resetAllData = useCallback(() => {
     setTitle("");
     setTitleError("");
     setDescription("");
-    setCards([defaultCard]);
-    setErrors([{ front: "", back: "" }]);
-    cardRefs.current = []; // Reset refs
+    setCards([createEmptyCard()]);
+    setErrors([{}]);
+    setSubmitError(null);
+    cardRefs.current = [];
   }, []);
 
+  /** Reports whether the user typed anything that would be lost on navigation. */
   const checkUnsavedData = useCallback(() => {
-    if (!!title.trim() || !!description.trim()) return true;
-    if (cards.length > 1) return true;
-    if (cards.length === 1) {
-      const card = cards[0];
-      if (!!card.front.trim() || !!card.back.trim()) return true;
-    }
-    return false;
+    if (title.trim() || description.trim() || cards.length > 1) return true;
+    return cards.some((card) => card.front.trim() || card.back.trim());
   }, [title, description, cards]);
 
-  // --- USE EFFECTS ---
   useEffect(() => {
-    if (onCheckUnsavedDataRef) {
-      onCheckUnsavedDataRef.current = checkUnsavedData;
-      return () => {
-        onCheckUnsavedDataRef.current = null;
-      };
-    }
+    if (!onCheckUnsavedDataRef) return;
+    onCheckUnsavedDataRef.current = checkUnsavedData;
+    return () => {
+      onCheckUnsavedDataRef.current = null;
+    };
   }, [onCheckUnsavedDataRef, checkUnsavedData]);
 
   useEffect(() => {
-    if (onResetDataRef) {
-      onResetDataRef.current = resetAllData;
-      return () => {
-        onResetDataRef.current = null;
-      };
-    }
+    if (!onResetDataRef) return;
+    onResetDataRef.current = resetAllData;
+    return () => {
+      onResetDataRef.current = null;
+    };
   }, [onResetDataRef, resetAllData]);
 
-  // --- SUBMISSION LOGIC ---
-  const handleSubmit = () => {
-    let valid = true;
-    let firstErrorIndex = -1; // Track the first error index for scrolling
+  /** Validates the form, creates the deck on the backend and reports the new ID. */
+  const handleSubmit = async () => {
+    if (isSubmitting) return;
 
-    // Check Title
-    if (!title.trim()) {
-      setTitleError("Title is required.");
-      valid = false;
-    } else {
-      setTitleError("");
+    // 1. Validate the title and every card, then scroll to the first problem
+    const nextTitleError = title.trim() ? "" : "Title is required.";
+    const { errors: cardErrors, firstInvalid } = validateCards(cards);
+    setTitleError(nextTitleError);
+    setErrors(cardErrors);
+    if (nextTitleError) {
+      titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
     }
-
-    const newErrors = cards.map(() => ({ front: "", back: "" }));
-
-    cards.forEach((card, index) => {
-      const isFrontEmpty = !card.front.trim();
-      const isBackEmpty = !card.back.trim();
-
-      if (isFrontEmpty) {
-        newErrors[index].front = "Front side is required.";
-        valid = false;
-      }
-      if (isBackEmpty) {
-        newErrors[index].back = "Back side is required.";
-        valid = false;
-      }
-
-      // If error found and no first error recorded yet
-      if ((isFrontEmpty || isBackEmpty) && firstErrorIndex === -1) {
-        firstErrorIndex = index;
-      }
-    });
-
-    setErrors(newErrors);
-
-    // Handle Scrolling
-    if (!valid) {
-      // Priority: Scroll to Title if invalid
-      if (!title.trim() && titleRef.current) {
-        titleRef.current.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }
-      // Else: Scroll to the first invalid card
-      else if (firstErrorIndex !== -1 && cardRefs.current[firstErrorIndex]) {
-        cardRefs.current[firstErrorIndex]?.scrollIntoView({
-          behavior: "smooth",
-          block: "center",
-        });
-      }
+    if (firstInvalid !== -1) {
+      cardRefs.current[firstInvalid]?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
 
+    // 2. Map editor cards (front/back) to the API DTO (frontText/backText) and persist
+    setIsSubmitting(true);
+    setSubmitError(null);
     try {
-      const existingDataJSON = localStorage.getItem("flashcards_sets");
-      const existingSets = existingDataJSON ? JSON.parse(existingDataJSON) : [];
+      const payload = mapCardsToFlashcardPayload({ title, description: description.trim() || undefined }, cards);
+      const created = await contentApi.createFlashcard(payload);
+      alert(`"${created.title}" Flashcard set has been successfully created!`);
 
-      const newFlashcardSet = {
-        id: uuidv4(),
-        title: title.trim(),
-        description: description.trim(),
-        cards: cards
-          .map((card) => ({
-            front: card.front.trim(),
-            back: card.back.trim(),
-          }))
-          .filter((card) => card.front || card.back),
-      };
-
-      const updatedSets = [newFlashcardSet, ...existingSets];
-      localStorage.setItem("flashcards_sets", JSON.stringify(updatedSets));
-
-      alert(
-        `"${newFlashcardSet.title}" Flashcard set has been successfully created!`
-      );
-      onSuccess(newFlashcardSet.id);
-    } catch (e) {
-      console.error("Error saving to LocalStorage:", e);
-      alert("Error: Unable to save flashcard data locally.");
+      // 3. Reset the form before handing the real backend ID to the parent
+      resetAllData();
+      onSuccess(created.id);
+    } catch (err) {
+      setSubmitError(toErrorMessage(err, "Failed to create the flashcard set. Please try again."));
+    } finally {
+      setIsSubmitting(false);
     }
-
-    resetAllData();
   };
 
   return (
     <div className="p-10 max-w-4xl mx-auto">
       <Card className="p-8 rounded-[20px] shadow-md space-y-6">
-        {/* TITLE */}
         <div className="space-y-2" ref={titleRef}>
           <Label>
             Title <span style={{ color: "red" }}>*</span>
           </Label>
-
           <Input
             placeholder="Enter flashcard title"
-            className={`h-[60px] rounded-[12px] ${
-              titleError ? "border-red-500" : ""
-            }`}
+            className={`h-[60px] rounded-[12px] ${titleError ? "border-red-500" : ""}`}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
               if (e.target.value.trim()) setTitleError("");
             }}
+            data-testid="flashcard-title-input"
           />
-
-          {titleError && <p style={{ color: "red" }}>{titleError}</p>}
+          {titleError && (
+            <p style={{ color: "red" }} data-testid="flashcard-title-error">
+              {titleError}
+            </p>
+          )}
         </div>
 
-        {/* DESCRIPTION */}
         <div className="space-y-2">
           <Label>Description</Label>
           <Textarea
@@ -232,94 +168,50 @@ export default function Flashcard({
             className="min-h-[150px] rounded-[12px]"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            data-testid="flashcard-description-input"
           />
         </div>
 
-        {/* FLASHCARDS LIST */}
         {cards.map((card, index) => (
           <div
             key={index}
-            // Assign ref to the wrapper div
             ref={(el) => {
               cardRefs.current[index] = el;
             }}
           >
-            <Card className="p-6 rounded-[20px] border border-gray-300 shadow-sm space-y-6">
-              {/* HEADER */}
-              <div className="flex items-center justify-between">
-                <Label className="font-medium text-[#333]">
-                  Flashcard {index + 1}
-                </Label>
-
-                {cards.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => removeCard(index)}
-                    className="cursor-pointer text-red-500"
-                  >
-                    <Trash2 style={{ color: "red" }} className="w-5 h-5" />
-                  </button>
-                )}
-              </div>
-
-              {/* FRONT (Question) */}
-              <div className="space-y-2">
-                <Label>
-                  Front (Question) <span style={{ color: "red" }}>*</span>
-                </Label>
-                <Input
-                  value={card.front}
-                  onChange={(e) => updateCard(index, "front", e.target.value)}
-                  placeholder="Question or keyword"
-                  className={`h-[60px] rounded-[12px] ${
-                    errors[index]?.front ? "border-red-500" : ""
-                  }`}
-                />
-                {errors[index]?.front && (
-                  <p style={{ color: "red" }} className="text-sm">
-                    {errors[index].front}
-                  </p>
-                )}
-              </div>
-
-              {/* BACK (Answer) */}
-              <div className="space-y-2">
-                <Label>
-                  Back (Answer) <span style={{ color: "red" }}>*</span>
-                </Label>
-                <Input
-                  value={card.back}
-                  onChange={(e) => updateCard(index, "back", e.target.value)}
-                  placeholder="Answer or explanation"
-                  className={`h-[60px] rounded-[12px] ${
-                    errors[index]?.back ? "border-red-500" : ""
-                  }`}
-                />
-                {errors[index]?.back && (
-                  <p style={{ color: "red" }} className="text-sm">
-                    {errors[index].back}
-                  </p>
-                )}
-              </div>
-            </Card>
+            <FlashcardCardFields
+              index={index}
+              card={card}
+              errors={errors[index]}
+              canRemove={cards.length > 1}
+              onChange={updateCard}
+              onRemove={removeCard}
+            />
           </div>
         ))}
 
-        {/* ADD CARD BUTTON */}
         <Button
           type="button"
           onClick={addCard}
           className="h-[60px] w-full rounded-[12px] bg-[#e6e6e6] text-[#333] hover:bg-[#d4d4d4] cursor-pointer"
+          data-testid="flashcard-add-card-button"
         >
           + Add Flashcard
         </Button>
 
-        {/* SUBMIT BUTTON */}
+        {submitError && (
+          <p role="alert" className="text-sm text-center" style={{ color: "red" }} data-testid="flashcard-submit-error">
+            {submitError}
+          </p>
+        )}
+
         <Button
           onClick={handleSubmit}
+          disabled={isSubmitting}
           className="h-[60px] w-[60%] mx-auto block rounded-[12px] bg-[#f48c06] hover:bg-[#d67b05] mt-4 cursor-pointer"
+          data-testid="flashcard-submit-button"
         >
-          Create Flashcards Set
+          {isSubmitting ? "Creating..." : "Create Flashcards Set"}
         </Button>
       </Card>
     </div>
