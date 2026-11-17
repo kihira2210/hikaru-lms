@@ -4,135 +4,113 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
-import {
-  Trash2,
-  Save,
-  Undo2,
-  AlertTriangle,
-  X,
-  FileText,
-} from "lucide-react";
-
-// --- INTERFACES ---
-interface DocumentSet {
-  id: string;
-  title: string;
-  description: string;
-  fileName: string;
-  fileType: string;
-  fileSize: number;
-  fileContent?: string; // Base64 string
-  createdAt: string;
-}
+import { Trash2, Save, Undo2, AlertTriangle } from "lucide-react";
+import { contentApi } from "../../services/contentApi";
+import type { MaterialDto } from "../../types/content";
+import { toErrorMessage } from "../create/quiz/quizApiMappers";
+import DocumentContentFields, {
+  type DocumentFieldErrors,
+  validateDocumentFields,
+} from "../create/document/DocumentContentFields";
 
 interface DocumentEditorProps {
   contentId: string;
   onBack: () => void;
+  /** Called after a successful save (and after a delete when `onDeleted` is omitted). */
   onSuccess: () => void;
-  // Ref passed from parent
+  /** Called after the document was deleted; defaults to `onSuccess`. */
+  onDeleted?: () => void;
+  /** Ref the parent fills with this editor's unsaved-changes check. */
   onCheckUnsavedRef?: React.MutableRefObject<(() => boolean) | null>;
 }
 
-// --- UTILITY FUNCTIONS ---
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-const deepEqual = (obj1: any, obj2: any) => {
-  try { return JSON.stringify(obj1) === JSON.stringify(obj2); } catch (e) { return false; }
-};
+/** Editable document fields. */
+interface DocumentForm {
+  title: string;
+  description: string;
+  content: string;
+  fileUrl: string;
+}
 
-const convertFileToBase64 = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = (error) => reject(error);
+/** Maps a backend document (text stored in `extractedText`) to form values. */
+const toForm = (dto: MaterialDto): DocumentForm => ({
+  title: dto.title,
+  description: dto.description ?? "",
+  content: dto.extractedText ?? "",
+  fileUrl: dto.fileUrl ?? "",
+});
+
+/** Serializes trimmed form values for unsaved-change detection. */
+const snapshot = (form: DocumentForm) =>
+  JSON.stringify({
+    title: form.title.trim(),
+    description: form.description.trim(),
+    content: form.content,
+    fileUrl: form.fileUrl.trim(),
   });
-};
 
-// --- COMPONENT ---
-export default function DocumentEditor({
-  contentId,
-  onBack,
-  onSuccess,
-  onCheckUnsavedRef,
-}: DocumentEditorProps) {
-  // --- STATE ---
-  const [isLoading, setIsLoading] = useState(true);
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-
-  // existingFile contains contentUrl (base64)
-  const [existingFile, setExistingFile] = useState<{
-    name: string;
-    type: string;
-    contentUrl?: string;
-  } | null>(null);
-
-  const [newFile, setNewFile] = useState<File | null>(null);
-  const [fileKey, setFileKey] = useState(0);
-
+/**
+ * Document editor backed by GET/PUT /content/material/:id and DELETE /content/:id.
+ * @param props - Document ID, navigation callbacks and the parent's unsaved-check ref.
+ */
+export default function DocumentEditor({ contentId, onBack, onSuccess, onDeleted, onCheckUnsavedRef }: DocumentEditorProps) {
+  const [form, setForm] = useState<DocumentForm>({ title: "", description: "", content: "", fileUrl: "" });
   const [titleError, setTitleError] = useState("");
-  const [fileError, setFileError] = useState("");
-
+  const [fieldErrors, setFieldErrors] = useState<DocumentFieldErrors>({});
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const initialRef = useRef<string | null>(null);
   const titleRef = useRef<HTMLDivElement>(null);
-  const fileUploadRef = useRef<HTMLDivElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const initialDataRef = useRef<{ title: string; description: string } | null>(null);
 
-  // --- EFFECTS: LOAD DATA ---
+  /** Applies a backend document to the form and resets the change baseline. */
+  const applyDto = useCallback((dto: MaterialDto) => {
+    const next = toForm(dto);
+    initialRef.current = snapshot(next);
+    setForm(next);
+  }, []);
+
+  // 1. Load the document whenever the target ID changes
   useEffect(() => {
-    const data = localStorage.getItem("documents_sets");
-    if (data) {
+    let cancelled = false;
+    setIsLoading(true);
+    setLoadError(null);
+    initialRef.current = null;
+
+    const load = async () => {
       try {
-        const allSets: DocumentSet[] = JSON.parse(data);
-        const targetSet = allSets.find((set) => set.id === contentId);
-
-        if (targetSet) {
-          setTitle(targetSet.title);
-          setDescription(targetSet.description);
-          setExistingFile({
-            name: targetSet.fileName,
-            type: targetSet.fileType,
-            contentUrl: targetSet.fileContent, // Retrieve Base64 string
-          });
-
-          initialDataRef.current = {
-            title: targetSet.title,
-            description: targetSet.description,
-          };
-        } else {
-          alert("Document not found.");
-          onBack();
-        }
-      } catch (error) {
-        console.error("Loading error:", error);
-        onBack();
+        const dto = await contentApi.getMaterialById(contentId);
+        if (cancelled) return;
+        if (dto.type !== "DOCUMENT") setLoadError("This content is not a document.");
+        else applyDto(dto);
+      } catch (err) {
+        if (!cancelled) setLoadError(toErrorMessage(err, "Failed to load the document."));
+      } finally {
+        if (!cancelled) setIsLoading(false);
       }
-    } else {
-      onBack();
-    }
-    setIsLoading(false);
-  }, [contentId, onBack]);
+    };
+    void load();
 
-  // --- LOGIC: UNSAVED CHANGES ---
-  const hasUnsavedChanges = useCallback(() => {
-    if (!initialDataRef.current) return false;
-    const currentData = { title: title.trim(), description: description.trim() };
-    return !deepEqual(currentData, initialDataRef.current) || newFile !== null;
-  }, [title, description, newFile]);
-
-  // Effect: Register unsaved check
-  useEffect(() => {
-    if (onCheckUnsavedRef) {
-      onCheckUnsavedRef.current = hasUnsavedChanges;
-    }
     return () => {
-      if (onCheckUnsavedRef) {
-        onCheckUnsavedRef.current = null;
-      }
+      cancelled = true;
+    };
+  }, [contentId, applyDto]);
+
+  const hasUnsavedChanges = useCallback(
+    () => initialRef.current !== null && snapshot(form) !== initialRef.current,
+    [form]
+  );
+
+  // 2. Register the unsaved-changes check with the parent
+  useEffect(() => {
+    if (onCheckUnsavedRef) onCheckUnsavedRef.current = hasUnsavedChanges;
+    return () => {
+      if (onCheckUnsavedRef) onCheckUnsavedRef.current = null;
     };
   }, [hasUnsavedChanges, onCheckUnsavedRef]);
 
-  // Effect: Browser Protection
+  // 3. Warn before closing the browser tab with pending changes
   useEffect(() => {
     const handleBeforeUnload = (e: BeforeUnloadEvent) => {
       if (hasUnsavedChanges()) {
@@ -144,195 +122,126 @@ export default function DocumentEditor({
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  // --- HANDLERS ---
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const f = e.target.files[0];
-      if (f.size > 4 * 1024 * 1024) {
-        setFileError("File too large for LocalStorage (>4MB).");
-        return;
-      }
-      setNewFile(f);
-      setFileError("");
-    }
+  /** Updates one form field and clears the related validation error. */
+  const updateField = (field: keyof DocumentForm, value: string) => {
+    setForm((prev) => ({ ...prev, [field]: value }));
+    if (field === "title") setTitleError("");
+    else setFieldErrors({});
   };
 
-  const clearNewFile = useCallback(() => {
-    setNewFile(null);
-    if (fileInputRef.current) fileInputRef.current.value = "";
-    setFileKey((prev) => prev + 1);
-  }, []);
-
-  const handleDelete = () => {
-    if (!window.confirm("Permanently delete this Document?")) return;
-    try {
-      const data = localStorage.getItem("documents_sets");
-      if (data) {
-        const allSets: DocumentSet[] = JSON.parse(data);
-        const newSets = allSets.filter((set) => set.id !== contentId);
-        localStorage.setItem("documents_sets", JSON.stringify(newSets));
-        initialDataRef.current = null;
-        alert("Document deleted.");
-        onBack();
-      }
-    } catch (e) { alert("Delete failed."); }
-  };
-
+  /** Validates the form and applies a partial update (`courseId` is never sent, so it stays untouched). */
   const handleSave = async () => {
-    if (!hasUnsavedChanges()) { alert("No changes."); return; }
-    
-    let valid = true;
-    if (!title.trim()) {
-      setTitleError("Required");
-      titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      valid = false;
+    if (!hasUnsavedChanges()) {
+      alert("No changes to save.");
+      return;
     }
-    if (!newFile && !existingFile) {
-      setFileError("File required.");
-      fileUploadRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      valid = false;
-    }
-    if (!valid) return;
 
+    // 1. Validate title and require either content or an external link
+    const nextTitleError = form.title.trim() ? "" : "Title is required.";
+    const nextFieldErrors = validateDocumentFields(form.content, form.fileUrl);
+    setTitleError(nextTitleError);
+    setFieldErrors(nextFieldErrors);
+    if (nextTitleError || nextFieldErrors.content || nextFieldErrors.fileUrl) {
+      if (nextTitleError) titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
+    // 2. Persist; the backend maps `content` to the document's `extractedText` column
+    setIsSaving(true);
+    setActionError(null);
     try {
-      const data = localStorage.getItem("documents_sets");
-      const allSets: DocumentSet[] = data ? JSON.parse(data) : [];
-      const idx = allSets.findIndex((s) => s.id === contentId);
-
-      if (idx > -1) {
-        let newFileBase64 = allSets[idx].fileContent; // Default to old content
-        if (newFile) {
-          newFileBase64 = await convertFileToBase64(newFile); // Convert if new file
-        }
-
-        const updatedSet = {
-          ...allSets[idx],
-          title: title.trim(),
-          description: description.trim(),
-          fileName: newFile ? newFile.name : allSets[idx].fileName,
-          fileType: newFile ? newFile.type : allSets[idx].fileType,
-          fileSize: newFile ? newFile.size : allSets[idx].fileSize,
-          fileContent: newFileBase64,
-        };
-
-        allSets[idx] = updatedSet;
-        localStorage.setItem("documents_sets", JSON.stringify(allSets));
-        alert("Saved!");
-        onSuccess();
-      }
-    } catch (e) {
-      if (e instanceof DOMException && e.name === "QuotaExceededError") {
-        alert("Error: File too large for storage.");
-      } else {
-        alert("Save failed.");
-      }
+      const updated = await contentApi.updateMaterial(contentId, {
+        title: form.title.trim(),
+        description: form.description.trim(),
+        content: form.content,
+        fileUrl: form.fileUrl.trim(),
+      });
+      applyDto(updated);
+      alert("Changes saved successfully!");
+      onSuccess();
+    } catch (err) {
+      setActionError(toErrorMessage(err, "Failed to save the document."));
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  if (isLoading) return <div className="p-10 text-center">Loading...</div>;
+  /** Confirms and deletes the document on the backend. */
+  const handleDelete = async () => {
+    if (!window.confirm("Are you sure you want to delete this document?")) return;
+    setIsSaving(true);
+    setActionError(null);
+    try {
+      await contentApi.deleteContent(contentId);
+      initialRef.current = null; // Prevents a stale "unsaved changes" prompt after deletion
+      alert("Document deleted successfully.");
+      (onDeleted ?? onSuccess)();
+    } catch (err) {
+      setActionError(toErrorMessage(err, "Failed to delete the document."));
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
-  // --- RENDER LOGIC ---
-  const previewUrl = newFile ? URL.createObjectURL(newFile) : existingFile?.contentUrl;
-  const previewType = newFile ? newFile.type : existingFile?.type;
-  const previewName = newFile ? newFile.name : existingFile?.name;
-  const isNew = !!newFile; 
+  /** Leaves the editor, confirming first when there are pending changes. */
+  const handleDiscard = () => {
+    if (hasUnsavedChanges() && !window.confirm("Discard changes?")) return;
+    onBack();
+  };
+
+  if (isLoading) return <div className="p-10 text-center text-[#2f327d] font-medium" data-testid="document-edit-loading">Loading document...</div>;
+
+  if (loadError) {
+    return (
+      <div className="p-10 text-center space-y-4">
+        <p role="alert" style={{ color: "red" }} data-testid="document-edit-load-error">{loadError}</p>
+        <Button variant="outline" onClick={onBack} className="cursor-pointer" data-testid="document-edit-back-button">
+          <Undo2 className="w-5 h-5 mr-2" /> Back
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="p-10 max-w-4xl mx-auto">
       <h2 className="text-3xl font-bold mb-6 text-[#2f327d]">Edit Document</h2>
-      
       <Card className="p-8 rounded-[20px] shadow-md space-y-6">
-        {/* Title & Description inputs */}
         <div className="space-y-2" ref={titleRef}>
-          <Label className="font-semibold">Title <span style={{ color: "red" }}>*</span>
-          </Label>
-          <Input 
-          placeholder="Enter document title"
-          value={title} onChange={(e) => setTitle(e.target.value)} className={`h-[60px] rounded-[12px] ${titleError ? "border-red-500" : ""}`} />
-          {titleError && <p style={{ color: "red" }}>{titleError}</p>}
+          <Label>Title <span style={{ color: "red" }}>*</span></Label>
+          <Input value={form.title} onChange={(e) => updateField("title", e.target.value)} className={`h-[60px] rounded-[12px] ${titleError ? "border-red-500" : ""}`} placeholder="Enter document title" data-testid="document-title-input" />
+          {titleError && <p role="alert" style={{ color: "red" }} data-testid="document-title-error">{titleError}</p>}
         </div>
+
         <div className="space-y-2">
-          <Label className="font-semibold">Description</Label>
-          <Textarea 
-          placeholder="Describe your document..."
-          value={description} onChange={(e) => setDescription(e.target.value)} className="min-h-[150px] rounded-[12px]" />
+          <Label>Description</Label>
+          <Textarea value={form.description} onChange={(e) => updateField("description", e.target.value)} className="min-h-[120px] rounded-[12px]" placeholder="Describe your document..." data-testid="document-description-input" />
         </div>
 
-        {/* Upload & Preview */}
-        <div className="space-y-4" ref={fileUploadRef}>
-          <div className="flex items-center gap-3">
-            <Input
-              key={fileKey} ref={fileInputRef} type="file" accept=".pdf,.doc,.docx,.txt,.png,.jpg"
-              onChange={onFileChange}
-              className="h-[45px] w-[250px] rounded-[12px] cursor-pointer text-sm file:mr-4 file:bg-[#49bbbd] file:text-white"
-            />
-            {newFile && <X className="w-6 h-6 cursor-pointer text-gray-500 hover:text-red-500" onClick={clearNewFile} />}
-          </div>
-          {fileError && <p style={{ color: "red" }}>{fileError}</p>}
-
-          <div className="p-4 border rounded-[12px] bg-gray-50">
-            <div className="flex items-center justify-between mb-2">
-               <div className="flex items-center gap-2">
-                 <p className="font-medium text-[#49bbbd]">
-                   {isNew ? "New file selected:" : "Current Saved File:"} <strong>{previewName}</strong>
-                 </p>
-                 {isNew && <Badge className="bg-[#f48c06] px-4 py-1">Not Saved Yet</Badge>}
-               </div>
-            </div>
-
-            {/* PREVIEW AREA */}
-            {previewUrl ? (
-              <>
-                {previewType === "application/pdf" && (
-                  <div className="mt-4 rounded-[12px] border h-[80vh] overflow-hidden">
-                    <iframe src={previewUrl} className="w-full h-full" title="Preview" style={{ minHeight: "80vh" }}/>
-                  </div>
-                )}
-                {previewType?.startsWith("image/") && (
-                  <img src={previewUrl} alt="preview" className="w-full max-w-md mt-4 rounded-[12px] border shadow-sm object-contain" />
-                )}
-                {!previewType?.startsWith("image/") && previewType !== "application/pdf" && (
-                   <div className="mt-4 flex items-center gap-3 p-4 bg-white rounded-lg border">
-                     <FileText className="w-10 h-10 text-gray-400" />
-                     <p className="text-sm text-gray-500">Preview not available for this file type.</p>
-                   </div>
-                )}
-              </>
-            ) : (
-               <p className="text-red-500">No file content found in storage.</p>
-            )}
-          </div>
-        </div>
+        <DocumentContentFields
+          content={form.content}
+          fileUrl={form.fileUrl}
+          errors={fieldErrors}
+          onContentChange={(value) => updateField("content", value)}
+          onFileUrlChange={(value) => updateField("fileUrl", value)}
+        />
       </Card>
 
-      {/* Footer Buttons */}
+      {actionError && <p role="alert" className="mt-6 text-sm text-center" style={{ color: "red" }} data-testid="document-edit-error">{actionError}</p>}
+
       <div className="flex justify-between items-center mt-8">
-        <Button onClick={handleDelete} variant="destructive" className="h-[50px] px-6 rounded-[12px] cursor-pointer font-semibold">
+        <Button onClick={handleDelete} disabled={isSaving} variant="destructive" className="h-[50px] px-6 rounded-[12px] font-semibold cursor-pointer" data-testid="document-delete-button">
           <Trash2 className="w-5 h-5 mr-2" /> Delete Document
         </Button>
         <div className="flex items-center gap-3">
-          {hasUnsavedChanges() && (
-            <span className="font-medium flex items-center gap-1 mr-2" style={{ color: "#f59e0b" }}>
-              <AlertTriangle className="w-5 h-5" /> Unsaved Changes
-            </span>
-          )}
-          <Button onClick={() => { if(!hasUnsavedChanges() || window.confirm("Discard changes?")) onBack(); }} variant="outline" className="h-[50px] px-6 rounded-[12px] cursor-pointer">
-            <Undo2 className="w-5 h-5 mr-2" /> Back
+          {hasUnsavedChanges() && <span className="font-medium flex items-center gap-1" style={{ color: "#f59e0b" }}><AlertTriangle className="w-5 h-5" /> Unsaved Changes</span>}
+          <Button onClick={handleDiscard} variant="outline" className="h-[50px] px-6 rounded-[12px] cursor-pointer" data-testid="document-discard-button">
+            <Undo2 className="mr-2 w-5 h-5" /> Back
           </Button>
-          <Button onClick={handleSave} className="h-[50px] px-6 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer">
-            <Save className="w-5 h-5 mr-2" /> Save Changes
+          <Button onClick={handleSave} disabled={isSaving} className="h-[50px] px-6 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer" data-testid="document-save-button">
+            <Save className="mr-2 w-5 h-5" /> {isSaving ? "Saving..." : "Save Changes"}
           </Button>
         </div>
       </div>
     </div>
-  );
-}
-
-// Badge Component
-function Badge({ children, className }: { children: React.ReactNode; className?: string }) {
-  return (
-    <span className={`inline-flex items-center rounded-full text-xs font-medium text-white ${className}`}>
-      {children}
-    </span>
   );
 }

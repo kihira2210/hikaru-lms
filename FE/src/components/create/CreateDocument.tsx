@@ -4,245 +4,165 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
-import { X } from "lucide-react";
-import { v4 as uuidv4 } from "uuid";
-
-type UnsavedCheckFunction = () => boolean;
-type ResetFunction = () => void;
+import { contentApi } from "../../services/contentApi";
+import { toErrorMessage } from "./quiz/quizApiMappers";
+import DocumentContentFields, { type DocumentFieldErrors, validateDocumentFields } from "./document/DocumentContentFields";
 
 interface DocumentProps {
   onBack: () => void;
-  onCheckUnsavedDataRef: React.MutableRefObject<UnsavedCheckFunction | null> | null;
-  onResetDataRef: React.MutableRefObject<ResetFunction | null> | null;
+  onCheckUnsavedDataRef: React.MutableRefObject<(() => boolean) | null> | null;
+  onResetDataRef: React.MutableRefObject<(() => void) | null> | null;
+  /** Receives the backend ID of the newly created document. */
   onSuccess: (contentId: string) => void;
 }
 
-// Utility: Convert File to Base64
-const convertFileToBase64 = (file: File): Promise<string> => {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.readAsDataURL(file);
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = (error) => reject(error);
-  });
-};
-
-export default function Document({
-  onBack,
-  onCheckUnsavedDataRef,
-  onResetDataRef,
-  onSuccess,
-}: DocumentProps) {
-  // --- STATE & REFS ---
+/**
+ * Document creation form backed by POST /content/document. A document holds
+ * lecture text (`content`) and/or an external resource link (`fileUrl`).
+ * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
+ */
+export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: DocumentProps) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
-  const titleRef = useRef<HTMLDivElement | null>(null);
   const [description, setDescription] = useState("");
-  const [file, setFile] = useState<File | null>(null);
-  const [fileError, setFileError] = useState("");
-  const fileUploadRef = useRef<HTMLDivElement | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [fileKey, setFileKey] = useState(0);
+  const [content, setContent] = useState("");
+  const [fileUrl, setFileUrl] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<DocumentFieldErrors>({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const titleRef = useRef<HTMLDivElement | null>(null);
 
-  // --- HANDLERS ---
-
-  const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const selectedFile = e.target.files[0];
-      // Check file size (approx 4MB limit for localStorage safety)
-      if (selectedFile.size > 4 * 1024 * 1024) {
-        setFileError("File is too large for LocalStorage demo (Max 4MB).");
-        return;
-      }
-      setFile(selectedFile);
-      setFileError("");
-    }
-  };
-
-  const clearFile = useCallback(() => {
-    if (
-      file &&
-      (file.type === "application/pdf" || file.type.startsWith("image/"))
-    ) {
-      URL.revokeObjectURL(URL.createObjectURL(file));
-    }
-    setFile(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-    setFileKey((prev) => prev + 1);
-  }, [file]);
-
+  /** Clears the whole form. */
   const resetAllData = useCallback(() => {
     setTitle("");
     setTitleError("");
     setDescription("");
-    setFileError("");
-    clearFile();
-  }, [clearFile]);
+    setContent("");
+    setFileUrl("");
+    setFieldErrors({});
+    setSubmitError(null);
+  }, []);
 
-  const checkUnsavedData = useCallback(() => {
-    return !!title.trim() || !!description.trim() || !!file;
-  }, [title, description, file]);
+  /** Reports whether the user typed anything that would be lost on navigation. */
+  const checkUnsavedData = useCallback(
+    () => !!title.trim() || !!description.trim() || !!content.trim() || !!fileUrl.trim(),
+    [title, description, content, fileUrl]
+  );
 
   useEffect(() => {
-    if (onCheckUnsavedDataRef) {
-      onCheckUnsavedDataRef.current = checkUnsavedData;
-      return () => {
-        onCheckUnsavedDataRef.current = null;
-      };
-    }
+    if (!onCheckUnsavedDataRef) return;
+    onCheckUnsavedDataRef.current = checkUnsavedData;
+    return () => {
+      onCheckUnsavedDataRef.current = null;
+    };
   }, [onCheckUnsavedDataRef, checkUnsavedData]);
 
   useEffect(() => {
-    if (onResetDataRef) {
-      onResetDataRef.current = resetAllData;
-      return () => {
-        onResetDataRef.current = null;
-      };
-    }
+    if (!onResetDataRef) return;
+    onResetDataRef.current = resetAllData;
+    return () => {
+      onResetDataRef.current = null;
+    };
   }, [onResetDataRef, resetAllData]);
 
-  // --- SUBMISSION ---
-
+  /** Validates the form, creates the document on the backend and reports the new ID. */
   const handleSubmit = async () => {
-    let valid = true;
+    if (isSubmitting) return;
 
-    if (!title.trim()) {
-      setTitleError("Title is required.");
-      titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      valid = false;
-    } else {
-      setTitleError("");
+    // 1. Validate title and require either content or an external link
+    const nextTitleError = title.trim() ? "" : "Title is required.";
+    const nextFieldErrors = validateDocumentFields(content, fileUrl);
+    setTitleError(nextTitleError);
+    setFieldErrors(nextFieldErrors);
+    if (nextTitleError || nextFieldErrors.content || nextFieldErrors.fileUrl) {
+      if (nextTitleError) titleRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
     }
 
-    if (!file) {
-      setFileError("Please upload a file.");
-      fileUploadRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-      valid = false;
-    } else {
-      setFileError("");
-    }
-
-    if (!valid) return;
-
+    // 2. Persist the document; empty optional fields are omitted
+    setIsSubmitting(true);
+    setSubmitError(null);
     try {
-      // Convert file to Base64 before saving
-      let fileBase64 = "";
-      if (file) {
-        fileBase64 = await convertFileToBase64(file);
-      }
-
-      const existingDataJSON = localStorage.getItem("documents_sets");
-      const existingSets = existingDataJSON ? JSON.parse(existingDataJSON) : [];
-
-      const newDocumentSet = {
-        id: uuidv4(),
+      const created = await contentApi.createDocument({
         title: title.trim(),
-        description: description.trim(),
-        fileName: file?.name,
-        fileType: file?.type,
-        fileSize: file?.size,
-        fileContent: fileBase64, // Save file content
-        createdAt: new Date().toISOString(),
-      };
+        description: description.trim() || undefined,
+        content: content.trim() ? content : undefined,
+        fileUrl: fileUrl.trim() || undefined,
+      });
+      alert(`"${created.title}" created successfully!`);
 
-      const updatedSets = [newDocumentSet, ...existingSets];
-      localStorage.setItem("documents_sets", JSON.stringify(updatedSets));
-
-      alert(`"${newDocumentSet.title}" has been successfully created!`);
-      onSuccess(newDocumentSet.id);
-    } catch (e) {
-      console.error("Error saving to LocalStorage:", e);
-      // Catch QuotaExceededError
-      if (e instanceof DOMException && e.name === "QuotaExceededError") {
-        alert("Error: File is too large to save in LocalStorage.");
-      } else {
-        alert("Error: Could not save document.");
-      }
+      // 3. Reset the form before handing the real backend ID to the parent
+      resetAllData();
+      onSuccess(created.id);
+    } catch (err) {
+      setSubmitError(toErrorMessage(err, "Failed to create the document. Please try again."));
+    } finally {
+      setIsSubmitting(false);
     }
-    
-    resetAllData();
   };
 
   return (
     <div className="p-10 max-w-4xl mx-auto">
       <Card className="p-8 rounded-[20px] shadow-md space-y-6">
-        {/* Title */}
         <div className="space-y-2" ref={titleRef}>
-          <Label>Title <span style={{ color: "red" }}>*</span></Label>
+          <Label>
+            Title <span style={{ color: "red" }}>*</span>
+          </Label>
           <Input
-            placeholder="Enter document title"
-            className={`h-[60px] rounded-[12px] ${titleError ? "border-red-500" : ""}`}
             value={title}
             onChange={(e) => {
               setTitle(e.target.value);
               if (e.target.value.trim()) setTitleError("");
             }}
+            className={`h-[60px] rounded-[12px] ${titleError ? "border-red-500" : ""}`}
+            placeholder="Enter document title"
+            data-testid="document-title-input"
           />
-          {titleError && <p style={{ color: "red" }}>{titleError}</p>}
+          {titleError && (
+            <p role="alert" style={{ color: "red" }} data-testid="document-title-error">
+              {titleError}
+            </p>
+          )}
         </div>
 
-        {/* Description */}
         <div className="space-y-2">
           <Label>Description</Label>
           <Textarea
-            placeholder="Describe your document..."
-            className="min-h-[150px] rounded-[12px]"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
+            className="min-h-[120px] rounded-[12px]"
+            placeholder="Describe your document..."
+            data-testid="document-description-input"
           />
         </div>
 
-        {/* Upload */}
-        <div className="space-y-2" ref={fileUploadRef}>
-          <Label>Upload File <span style={{ color: "red" }}>*</span></Label>
-          <div className="flex items-center gap-3">
-            <Input
-              key={fileKey}
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.png,.jpg,.jpeg"
-              onChange={(e) => {
-                onFileChange(e);
-                if (e.target.files?.length) setFileError("");
-              }}
-              className={`h-[45px] w-[200px] rounded-[12px] cursor-pointer ${fileError ? "border-red-500" : ""}`}
-            />
-            {file && (
-              <button onClick={clearFile} className="text-black hover:text-gray-600">
-                <X className="w-5 h-5 cursor-pointer" />
-              </button>
-            )}
-          </div>
-          {fileError && <p style={{ color: "red" }}>{fileError}</p>}
-        </div>
+        <DocumentContentFields
+          content={content}
+          fileUrl={fileUrl}
+          errors={fieldErrors}
+          onContentChange={(value) => {
+            setContent(value);
+            setFieldErrors({});
+          }}
+          onFileUrlChange={(value) => {
+            setFileUrl(value);
+            setFieldErrors({});
+          }}
+        />
 
-        {/* Preview */}
-        {file && (
-          <div className="p-4 border rounded-[12px] bg-gray-50">
-            <div className="flex items-center justify-between">
-              <p className="font-medium">File selected: <strong>{file.name}</strong></p>
-            </div>
-            {/* PDF Preview */}
-            {file.type === "application/pdf" && (
-              <div className="mt-4 rounded-[12px] border h-[80vh] overflow-hidden">
-                <iframe src={URL.createObjectURL(file)} className="w-full h-full" style={{ minHeight: "80vh" }} />
-              </div>
-            )}
-            {/* Image Preview */}
-            {file.type.startsWith("image/") && (
-              <img src={URL.createObjectURL(file)} alt="preview" className="w-64 mt-4 rounded-[12px]" />
-            )}
-            {/* Other */}
-            {!file.type.startsWith("image/") && file.type !== "application/pdf" && (
-               <p className="mt-4 text-gray-600">No preview available for this file type.</p>
-            )}
-          </div>
+        {submitError && (
+          <p role="alert" className="text-sm text-center" style={{ color: "red" }} data-testid="document-submit-error">
+            {submitError}
+          </p>
         )}
 
-        <Button onClick={handleSubmit} className="h-[60px] mx-auto block rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer">
-          Create Document
+        <Button
+          onClick={handleSubmit}
+          disabled={isSubmitting}
+          className="h-[60px] mx-auto block rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer"
+          data-testid="document-submit-button"
+        >
+          {isSubmitting ? "Creating..." : "Create Document"}
         </Button>
       </Card>
     </div>
