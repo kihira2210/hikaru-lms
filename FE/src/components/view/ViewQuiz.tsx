@@ -19,6 +19,8 @@ interface ViewQuizProps {
   contentId: string;
   onBack: () => void;
   onEdit: (id: string) => void;
+  /** Selects the admin or learner navigation menu (defaults to admin). */
+  isAdmin?: boolean;
 }
 
 const QUIZ_COLOR = "#007BFF";
@@ -34,7 +36,7 @@ const DEFAULT_STUDY_ITEMS: StudyItem[] = [
  * backend (POST /content/:id/attempt) and the persisted attempt can then be diagnosed
  * by the AI advisor, which recommends review materials.
  */
-export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, currentUser }: ViewQuizProps & any) {
+export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, currentUser, isAdmin = true }: ViewQuizProps & any) {
   const { quiz, isLoading, error: loadError, reload } = useQuizLoader(contentId);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [userAnswers, setUserAnswers] = useState<UserAnswers>({});
@@ -107,7 +109,7 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
         onSignOut={onSignOut ?? (() => {})}
         currentPage={"view-quiz"}
         currentUser={currentUser ?? { name: "Anonymous" }}
-        isAdmin={true}
+        isAdmin={isAdmin}
       />
 
       <div className="max-w-[1200px] mx-auto w-full px-8 pt-8">

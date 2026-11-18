@@ -1,239 +1,182 @@
-import { useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertCircle } from "lucide-react";
 import NavigationHeader from "../shared/NavigationHeader";
 import Footer from "../shared/Footer";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Progress } from "../ui/progress";
-import { FileText, Video, HelpCircle, Layers, PlayCircle, CheckCircle, Lock } from "lucide-react";
+import { Alert, AlertDescription } from "../ui/alert";
+import { contentApi } from "../../services/contentApi";
+import { mapSummaryToLibraryItem, type LibraryItem } from "../shared/useContentLibrary";
+import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
+import CourseContentRow from "./CourseContentRow";
+
+/** Maximum number of course materials loaded at once (no pagination UI yet). */
+const COURSE_PAGE_SIZE = 100;
+
+/** Course summary handed over by the homepage / organization screens. */
+interface CourseSummary {
+  id: string | number;
+  title?: string;
+  organization?: string;
+  description?: string;
+}
 
 interface CourseDetailProps {
-  course: any;
+  course: CourseSummary | null;
   onNavigate: (page: string, data?: any) => void;
   onSignOut: () => void;
   currentUser: { name: string; email: string; avatar?: string };
 }
 
+/**
+ * Course detail screen: lists the course's real learning materials
+ * (GET /content/list?courseId=) and marks quizzes the learner has already attempted.
+ * @param props - Selected course, navigation callbacks and the signed-in user.
+ */
 export default function CourseDetail({ course, onNavigate, onSignOut, currentUser }: CourseDetailProps) {
-  const [completedItems, setCompletedItems] = useState<number[]>([1, 2, 5]);
+  const [items, setItems] = useState<LibraryItem[]>([]);
+  const [attemptedQuizIds, setAttemptedQuizIds] = useState<Set<string>>(new Set());
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const courseId = course?.id != null ? String(course.id) : null;
 
-  const courseContent = [
-    { id: 1, type: "video", title: "Introduction to JavaScript", duration: "15:30", locked: false },
-    { id: 2, type: "document", title: "Variables and Data Types", duration: "20 min read", locked: false },
-    { id: 3, type: "quiz", title: "Variables Quiz", duration: "10 questions", locked: false },
-    { id: 4, type: "video", title: "Functions and Scope", duration: "22:45", locked: false },
-    { id: 5, type: "flashcard", title: "Function Concepts", duration: "15 cards", locked: false },
-    { id: 6, type: "quiz", title: "Functions Quiz", duration: "15 questions", locked: false },
-    { id: 7, type: "video", title: "Arrays and Objects", duration: "28:15", locked: true },
-    { id: 8, type: "document", title: "Array Methods Guide", duration: "25 min read", locked: true },
-    { id: 9, type: "quiz", title: "Arrays Final Quiz", duration: "20 questions", locked: true },
+  /** Loads the course catalog and the learner's attempts in parallel. */
+  const load = useCallback(async () => {
+    // 1. Without a course there is nothing to fetch
+    if (!courseId) {
+      setIsLoading(false);
+      return;
+    }
+    setIsLoading(true);
+    setError(null);
+    try {
+      // 2. Fetch materials and attempt history together
+      const [catalog, attempts] = await Promise.all([
+        contentApi.listContent({ courseId, limit: COURSE_PAGE_SIZE }),
+        contentApi.getMyAttempts({ page: 1, limit: COURSE_PAGE_SIZE }),
+      ]);
+      // 3. Map rows and index attempted quizzes for the completion badges
+      setItems(catalog.items.map(mapSummaryToLibraryItem));
+      setAttemptedQuizIds(new Set(attempts.items.map((a) => a.quizId)));
+    } catch (err) {
+      console.error("Failed to load course content", err);
+      setError(err instanceof Error && err.message ? err.message : "Failed to load course content.");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [courseId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const quizzes = useMemo(() => items.filter((i) => i.kind === "quiz"), [items]);
+  const completedQuizzes = quizzes.filter((q) => attemptedQuizIds.has(q.id)).length;
+  const progress = quizzes.length > 0 ? (completedQuizzes / quizzes.length) * 100 : 0;
+
+  /** Opens the matching backend-driven viewer for a material. */
+  const handleOpen = (item: LibraryItem) => onNavigate(CONTENT_TYPE_META[item.kind].viewRoute, item.id);
+
+  const stats = [
+    { label: "Total Items", value: items.length },
+    { label: "Quizzes", value: quizzes.length },
+    { label: "Quizzes Attempted", value: completedQuizzes },
+    { label: "Flashcard Decks", value: items.filter((i) => i.kind === "flashcard").length },
+    { label: "Documents & Videos", value: items.filter((i) => i.kind === "document" || i.kind === "video").length },
   ];
 
-  const getTypeIcon = (type: string) => {
-    switch (type) {
-      case "quiz":
-        return HelpCircle;
-      case "document":
-        return FileText;
-      case "video":
-        return Video;
-      case "flashcard":
-        return Layers;
-      default:
-        return FileText;
+  const renderContent = () => {
+    if (isLoading) {
+      return <div className="py-10 text-center text-gray-500" data-testid="course-content-loading">Loading course content...</div>;
     }
-  };
-
-  const getTypeColor = (type: string) => {
-    switch (type) {
-      case "quiz":
-        return "bg-[#545ae8]";
-      case "document":
-        return "bg-[#49bbbd]";
-      case "video":
-        return "bg-[#e63946]";
-      case "flashcard":
-        return "bg-[#f48c06]";
-      default:
-        return "bg-gray-400";
+    if (error) {
+      return (
+        <Alert variant="destructive" data-testid="course-content-error">
+          <AlertCircle />
+          <AlertDescription className="flex items-center justify-between gap-4">
+            <span>{error}</span>
+            <Button variant="outline" size="sm" onClick={() => void load()} data-testid="course-content-retry-btn">Retry</Button>
+          </AlertDescription>
+        </Alert>
+      );
     }
+    if (items.length === 0) {
+      return (
+        <div className="py-10 text-center text-gray-500" data-testid="course-content-empty">
+          This course has no learning materials yet.
+        </div>
+      );
+    }
+    return (
+      <div className="space-y-4">
+        {items.map((item, index) => (
+          <CourseContentRow
+            key={item.id}
+            item={item}
+            position={index + 1}
+            completed={item.kind === "quiz" && attemptedQuizIds.has(item.id)}
+            onOpen={handleOpen}
+          />
+        ))}
+      </div>
+    );
   };
-
-  const isCompleted = (id: number) => completedItems.includes(id);
-  const progress = (completedItems.length / courseContent.length) * 100;
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <NavigationHeader
-        onNavigate={onNavigate}
-        onSignOut={onSignOut}
-        currentPage="home"
-        currentUser={currentUser}
-        isAdmin={false}
-      />
+      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="home" currentUser={currentUser} isAdmin={false} />
 
       <div className="flex-1 py-16">
         <div className="max-w-[1680px] mx-auto px-[120px]">
-          {/* Course Header */}
+          {/* Course header */}
           <div className="mb-12">
             <button
               onClick={() => onNavigate("home")}
               className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline mb-4"
+              data-testid="course-back-btn"
             >
               ← Back to My Courses
             </button>
             <div className="grid grid-cols-3 gap-8">
               <div className="col-span-2">
-                <Badge className="bg-[#49bbbd] mb-4">
-                  {course?.organization || "Tech Academy"}
-                </Badge>
-                <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">
-                  {course?.title || "JavaScript Fundamentals"}
+                {course?.organization && <Badge className="bg-[#49bbbd] mb-4">{course.organization}</Badge>}
+                <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4" data-testid="course-title">
+                  {course?.title || "Course"}
                 </h1>
-                <p className="font-['Poppins',sans-serif] text-[20px] text-[#696984] mb-6">
-                  Instructor: {course?.instructor || "John Doe"}
-                </p>
-                
                 <div className="mb-6">
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-['Poppins',sans-serif] text-[18px] text-[#696984]">
-                      Course Progress
-                    </span>
-                    <span className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd]">
-                      {Math.round(progress)}%
-                    </span>
+                    <span className="font-['Poppins',sans-serif] text-[18px] text-[#696984]">Quiz Progress</span>
+                    <span className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd]">{Math.round(progress)}%</span>
                   </div>
                   <Progress value={progress} className="h-3" />
                 </div>
-
-                <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984] leading-[1.8]">
-                  Master the fundamentals of JavaScript programming. Learn variables, functions, arrays, objects, and more through interactive lessons and hands-on exercises.
-                </p>
+                {course?.description && (
+                  <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984] leading-[1.8]">{course.description}</p>
+                )}
               </div>
 
               <div className="col-span-1">
-                <Card className="p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]">
-                  <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-4">
-                    Course Stats
-                  </h3>
+                <Card className="p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]" data-testid="course-stats">
+                  <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-4">Course Stats</h3>
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
-                        Total Items
-                      </span>
-                      <span className="font-['Poppins',sans-serif] text-[18px] text-[#252641]">
-                        {courseContent.length}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
-                        Completed
-                      </span>
-                      <span className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd]">
-                        {completedItems.length}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
-                        Duration
-                      </span>
-                      <span className="font-['Poppins',sans-serif] text-[18px] text-[#252641]">
-                        {course?.duration || "8 weeks"}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
-                        Students
-                      </span>
-                      <span className="font-['Poppins',sans-serif] text-[18px] text-[#252641]">
-                        {course?.students || 234}
-                      </span>
-                    </div>
+                    {stats.map((stat) => (
+                      <div key={stat.label} className="flex items-center justify-between">
+                        <span className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">{stat.label}</span>
+                        <span className="font-['Poppins',sans-serif] text-[18px] text-[#252641]">{isLoading ? "–" : stat.value}</span>
+                      </div>
+                    ))}
                   </div>
                 </Card>
               </div>
             </div>
           </div>
 
-          {/* Course Content */}
+          {/* Course content */}
           <div>
-            <h2 className="font-['Poppins',sans-serif] text-[30px] text-black mb-8">
-              Course Content
-            </h2>
-            <div className="space-y-4">
-              {courseContent.map((item, index) => {
-                const TypeIcon = getTypeIcon(item.type);
-                const typeColor = getTypeColor(item.type);
-                const completed = isCompleted(item.id);
-
-                return (
-                  <Card
-                    key={item.id}
-                    className={`p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] transition-all ${
-                      item.locked ? "opacity-60" : "hover:shadow-xl cursor-pointer"
-                    }`}
-                    onClick={() => {
-                      if (!item.locked) {
-                        onNavigate("content-interaction", {
-                          ...item,
-                          title: item.title,
-                          type: item.type,
-                          course: course?.title,
-                          isPublic: false,
-                        });
-                      }
-                    }}
-                  >
-                    <div className="flex items-center gap-6">
-                      {/* Number */}
-                      <div className="flex items-center justify-center size-[50px] rounded-full bg-gray-100">
-                        <span className="font-['Poppins',sans-serif] text-[20px] text-[#252641]">
-                          {index + 1}
-                        </span>
-                      </div>
-
-                      {/* Icon */}
-                      <div className={`p-3 rounded-[12px] ${typeColor} bg-opacity-20`}>
-                        <TypeIcon className="size-6" style={{ color: typeColor.replace("bg-", "#") }} />
-                      </div>
-
-                      {/* Content */}
-                      <div className="flex-1">
-                        <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-1">
-                          {item.title}
-                        </h3>
-                        <div className="flex items-center gap-4">
-                          <Badge className={`${typeColor} capitalize`}>
-                            {item.type}
-                          </Badge>
-                          <span className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                            {item.duration}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Status */}
-                      <div>
-                        {item.locked ? (
-                          <div className="p-3 bg-gray-100 rounded-full">
-                            <Lock className="size-5 text-[#696984]" />
-                          </div>
-                        ) : completed ? (
-                          <div className="p-3 bg-green-100 rounded-full">
-                            <CheckCircle className="size-5 text-green-600" />
-                          </div>
-                        ) : (
-                          <Button className="h-[50px] px-6 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]">
-                            <PlayCircle className="size-5 mr-2" />
-                            Start
-                          </Button>
-                        )}
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
+            <h2 className="font-['Poppins',sans-serif] text-[30px] text-black mb-8">Course Content</h2>
+            {renderContent()}
           </div>
         </div>
       </div>

@@ -1,4 +1,4 @@
-import type { AttemptDetailDto, SubmittedAttemptDto } from "../types/content";
+import type { AttemptDetailDto, AttemptSummaryDto, SubmittedAttemptDto } from "../types/content";
 
 /** Server-graded outcome of one question. */
 export interface QuestionResult {
@@ -59,5 +59,20 @@ export function buildQuizResults(attempt: SubmittedAttemptDto, detail?: AttemptD
     perQuestion,
   };
 }
+
+/**
+ * Percentage score of an attempt summary.
+ * @param attempt - Attempt summary from GET /content/attempts/my.
+ * @returns Score as an integer percentage (0 when the quiz has no questions).
+ */
+export const attemptPercent = (attempt: AttemptSummaryDto): number =>
+  attempt.totalQuestions > 0 ? Math.round((attempt.score / attempt.totalQuestions) * 100) : 0;
+
+/**
+ * Whether an attempt reached the quiz passing score.
+ * @param attempt - Attempt summary from GET /content/attempts/my.
+ */
+export const isAttemptPassed = (attempt: AttemptSummaryDto): boolean =>
+  attemptPercent(attempt) >= attempt.passingScore;
 
 export default buildQuizResults;

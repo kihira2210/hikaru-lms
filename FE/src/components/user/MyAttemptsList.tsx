@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { contentApi } from "../../services/contentApi";
 import type { AttemptSummaryDto } from "../../types/content";
 import { formatDate } from "../shared/contentTypeMeta";
+import { attemptPercent, isAttemptPassed } from "../../utils/quizScoring";
 
 /** Page size of the attempt history (no pagination UI yet). */
 const ATTEMPTS_PAGE_SIZE = 100;
@@ -15,14 +16,6 @@ interface MyAttemptsListProps {
   /** Opens the quiz so the learner can retake it. */
   onOpenQuiz: (quizId: string) => void;
 }
-
-/**
- * Percentage score of an attempt.
- * @param attempt - Attempt summary from the backend.
- * @returns Score as an integer percentage (0 when the quiz has no questions).
- */
-const toPercent = (attempt: AttemptSummaryDto) =>
-  attempt.totalQuestions > 0 ? Math.round((attempt.score / attempt.totalQuestions) * 100) : 0;
 
 /**
  * "Completed" tab: the current user's quiz attempts from GET /content/attempts/my.
@@ -73,8 +66,8 @@ export default function MyAttemptsList({ onOpenQuiz }: MyAttemptsListProps) {
   return (
     <div className="grid grid-cols-3 gap-6">
       {attempts.map((attempt) => {
-        const percent = toPercent(attempt);
-        const passed = percent >= attempt.passingScore;
+        const percent = attemptPercent(attempt);
+        const passed = isAttemptPassed(attempt);
         return (
           <Card key={attempt.id} className="p-6 rounded-[20px] shadow-sm hover:shadow-md transition-all" data-testid={`attempt-card-${attempt.id}`}>
             <div className="flex items-start justify-between mb-4">
