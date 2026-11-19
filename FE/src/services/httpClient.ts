@@ -41,6 +41,24 @@ export const tokenStorage = {
     localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
     localStorage.setItem(USER_PROFILE_KEY, JSON.stringify(user));
   },
+  /**
+   * Display name of the signed-in user: full name, then email, then "User".
+   * @returns The name shown in headers and profile widgets.
+   */
+  getDisplayName: (): string => {
+    const user = tokenStorage.getStoredUser();
+    return user?.fullName?.trim() || user?.email || 'User';
+  },
+  /**
+   * Merges updated profile fields into the cached session user so every
+   * header reading `getDisplayName()` reflects the change immediately.
+   * @param partialUser - Fields returned by a successful profile update.
+   */
+  updateUserProfile: (partialUser: Partial<HikaruUser>) => {
+    const current = tokenStorage.getStoredUser();
+    if (!current) return;
+    localStorage.setItem(USER_PROFILE_KEY, JSON.stringify({ ...current, ...partialUser }));
+  },
   clearSession: () => {
     localStorage.removeItem(ACCESS_TOKEN_KEY);
     localStorage.removeItem(REFRESH_TOKEN_KEY);

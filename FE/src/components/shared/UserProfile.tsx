@@ -8,6 +8,7 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { Camera } from "lucide-react";
 import Avatar from "../../assets/Lina-avatar.png";
+import { tokenStorage } from "../../services/httpClient";
 
 interface UserProfileProps {
   onNavigate: (page: string) => void;
@@ -22,7 +23,7 @@ export default function UserProfile({ onNavigate, onSignOut, currentUser, isAdmi
   const [formData, setFormData] = useState({
     name: currentUser.name,
     email: currentUser.email,
-    username: "lina_user",
+    username: tokenStorage.getStoredUser()?.username ?? "",
     phone: "+1 234 567 8900",
     bio: isAdmin
       ? "Platform administrator managing multiple organizations and ensuring smooth operations."

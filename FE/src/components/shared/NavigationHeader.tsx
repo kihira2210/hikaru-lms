@@ -1,5 +1,6 @@
 import Logo from "../../assets/Home-logo.png";
 import Avatar from "../../assets/Lina-avatar.png";
+import { tokenStorage } from "../../services/httpClient";
 import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
@@ -23,6 +24,9 @@ export default function NavigationHeader({
   currentUser,
   isAdmin = false,
 }: NavigationHeaderProps) {
+  // Prefer the authenticated session profile over whatever name the page passed in
+  const displayName = tokenStorage.getStoredUser() ? tokenStorage.getDisplayName() : currentUser?.name || "User";
+
   // --- MENU CONFIG ---
   const adminMenuItems = [
     { id: "organization", label: "Organizations" },
@@ -75,19 +79,21 @@ export default function NavigationHeader({
 
         {/* User Profile Section */}
         <div className="flex items-center gap-4">
+          {/* Avatar opens Settings (Profile tab), the single profile view/edit screen */}
           <button
-            onClick={() => onNavigate("profile")}
+            onClick={() => onNavigate("settings")}
             className="flex items-center gap-3 hover:opacity-80 transition-opacity cursor-pointer"
+            data-testid="header-profile-btn"
           >
             <div className="bg-[#d9d9d9] rounded-[60px] size-[63px] overflow-hidden">
               <img
-                alt={currentUser.name}
+                alt={displayName}
                 className="w-full h-full object-cover"
                 src={Avatar}
               />
             </div>
             <p className="font-['Poppins',sans-serif] text-[18px] text-black tracking-[0.36px]">
-              {currentUser.name}
+              {displayName}
             </p>
           </button>
 

@@ -26,7 +26,7 @@ type HistoryView = { mode: "list" } | { mode: "edit" | "view"; id: string; kind:
  * Learner history screen: the user's own content (GET /content/list filtered by creator)
  * and completed quiz attempts (GET /content/attempts/my), with inline edit/view panels.
  */
-export default function UserHistory({ onNavigate, onSignOut }: UserHistoryProps) {
+export default function UserHistory({ onNavigate, onSignOut, currentUser }: UserHistoryProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [view, setView] = useState<HistoryView>({ mode: "list" });
 
@@ -86,7 +86,7 @@ export default function UserHistory({ onNavigate, onSignOut }: UserHistoryProps)
         onNavigate={handleInternalNavigate}
         onSignOut={handleInternalSignOut}
         currentPage="history"
-        currentUser={{ name: "Lina", email: "", avatar: "" }}
+        currentUser={currentUser ?? { name: "User", email: "" }}
         isAdmin={false}
       />
 

@@ -19,6 +19,7 @@ type ResetFunction = () => void;
 export default function UserQuickCreate({
   onNavigate,
   onSignOut,
+  currentUser,
 }: UserQuickCreateProps) {
   // --- STATE ---
   const [currentPage] = useState("quick-create");
@@ -199,11 +200,7 @@ export default function UserQuickCreate({
         onNavigate={handleInternalNavigate} 
         onSignOut={handleInternalSignOut}
         currentPage={currentPage}
-        currentUser={{
-          name: "Lina",
-          email: "",
-          avatar: "",
-        }}
+        currentUser={currentUser ?? { name: "User", email: "" }}
         isAdmin={false}
       />
 

@@ -21,30 +21,30 @@ import UserHistory from "./components/user/UserHistory";
 import UserSettings from "./components/user/UserSettings";
 import UserProfile from "./components/shared/UserProfile";
 import CourseDetail from "./components/user/CourseDetail";
-import ContentInteraction from "./components/user/ContentInteraction";
 import OrganizationCourses from "./components/user/OrganizationCourses";
+import { tokenStorage } from "./services/httpClient";
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState<"admin" | "user">("user");
-  const [currentUser, setCurrentUser] = useState({
-    name: "Lina",
-    email: "lina@example.com",
-    avatar: "",
+  const [currentUser, setCurrentUser] = useState(() => {
+    const stored = tokenStorage.getStoredUser();
+    return { name: tokenStorage.getDisplayName(), email: stored?.email ?? "", avatar: stored?.avatarUrl ?? "" };
   });
   const [currentPage, setCurrentPage] = useState("home");
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [selectedContent, setSelectedContent] = useState<any>(null);
   const [selectedOrganization, setSelectedOrganization] = useState<any>(null);
   const [selectedDocument, setSelectedDocument] = useState<string | null>(null);
   const [selectedQuiz, setSelectedQuiz] = useState<string | null>(null);
   const [selectedVideo, setSelectedVideo] = useState<string | null>(null);
   const [selectedFlashcard, setSelectedFlashcard] = useState<string | null>(null);
+  // Page a learner returns to when leaving a content viewer (course detail, dashboard, ...)
+  const [viewerReturnPage, setViewerReturnPage] = useState("home");
 
   const handleSignIn = (role: "admin" | "user", user?: any) => {
     if (user) {
       setCurrentUser({
-        name: user.fullName || user.username || "Learner",
+        name: user.fullName || user.email || "User",
         email: user.email || "",
         avatar: user.avatarUrl || "",
       });
@@ -54,6 +54,9 @@ export default function App() {
     setCurrentPage("home");
   };
 
+  /** Refreshes the cached display name after the learner edits their profile. */
+  const handleProfileUpdated = (fullName: string) => setCurrentUser((prev) => ({ ...prev, name: fullName }));
+
   const handleSignOut = () => {
     setIsAuthenticated(false);
     setCurrentPage("signin");
@@ -61,11 +64,12 @@ export default function App() {
 
   const navigateTo = (page: string, data?: any) => {
     console.debug("navigateTo", { page, data });
+    if (page.startsWith("view-") && !currentPage.startsWith("view-")) {
+      setViewerReturnPage(currentPage);
+    }
     setCurrentPage(page);
     if (page === "course-detail" && data) {
       setSelectedCourse(data);
-    } else if (page === "content-interaction" && data) {
-      setSelectedContent(data);
     } else if (page === "view-document" && data) {
       setSelectedDocument(data as string);
     } else if (page === "view-quiz" && data) {
@@ -175,11 +179,25 @@ export default function App() {
           return <UserDashboard onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "history":
           return <UserHistory onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+        case "view-quiz":
+          return selectedQuiz ? (
+            <ViewQuiz
+              contentId={selectedQuiz}
+              onBack={() => setCurrentPage(viewerReturnPage)}
+              onEdit={(id: string) => navigateTo("quick-create", id)}
+              onNavigate={navigateTo}
+              onSignOut={handleSignOut}
+              currentUser={currentUser}
+              isAdmin={false}
+            />
+          ) : (
+            <UserDashboard onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />
+          );
         case "view-document":
           return selectedDocument ? (
             <DocumentViewer
               contentId={selectedDocument}
-              onBack={() => setCurrentPage("library")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onEdit={(id: string) => navigateTo("quick-create", id)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
@@ -193,7 +211,7 @@ export default function App() {
           return selectedVideo ? (
             <VideoViewer
               contentId={selectedVideo}
-              onBack={() => setCurrentPage("history")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
               currentUser={currentUser}
@@ -206,7 +224,7 @@ export default function App() {
           return selectedFlashcard ? (
             <FlashcardViewer
               contentId={selectedFlashcard}
-              onBack={() => setCurrentPage("history")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
               currentUser={currentUser}
@@ -216,14 +234,12 @@ export default function App() {
             <UserHistory onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />
           );
 
+        // Learners view and edit their profile inside Settings ("profile" kept as an alias)
         case "settings":
-          return <UserSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "profile":
-          return <UserProfile onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} isAdmin={false} />;
+          return <UserSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} onProfileUpdated={handleProfileUpdated} />;
         case "course-detail":
           return <CourseDetail course={selectedCourse} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
-        case "content-interaction":
-          return <ContentInteraction content={selectedContent} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         default:
           return <UserHomepage onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
       }
