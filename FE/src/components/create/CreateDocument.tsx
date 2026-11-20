@@ -14,6 +14,8 @@ interface DocumentProps {
   onResetDataRef: React.MutableRefObject<(() => void) | null> | null;
   /** Receives the backend ID of the newly created document. */
   onSuccess: (contentId: string) => void;
+  /** Optional course the new document is attached to. */
+  courseId?: string;
 }
 
 /**
@@ -21,7 +23,7 @@ interface DocumentProps {
  * lecture text (`content`) and/or an external resource link (`fileUrl`).
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
-export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: DocumentProps) {
+export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: DocumentProps) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -88,6 +90,7 @@ export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSucc
         description: description.trim() || undefined,
         content: content.trim() ? content : undefined,
         fileUrl: fileUrl.trim() || undefined,
+        courseId: courseId || undefined,
       });
       alert(`"${created.title}" created successfully!`);
 

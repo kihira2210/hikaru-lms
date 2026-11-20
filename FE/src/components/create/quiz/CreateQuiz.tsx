@@ -21,6 +21,8 @@ interface QuizProps {
   onCheckUnsavedDataRef: React.MutableRefObject<(() => boolean) | null> | null;
   onResetDataRef: React.MutableRefObject<(() => void) | null> | null;
   onSuccess?: (contentId: string) => void;
+  /** Optional course the new quiz is attached to. */
+  courseId?: string;
 }
 
 const DEFAULT_AI_FORM: AIGenerateForm = { sourceText: "", numberOfQuestions: 5, difficulty: "NORMAL" };
@@ -33,7 +35,7 @@ const pageOf = (index: number) => Math.floor(index / QUESTIONS_PER_PAGE) + 1;
  * AI generation and the human-in-the-loop draft merge, then persists the quiz
  * through POST /content/quiz.
  */
-export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: QuizProps) {
+export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: QuizProps) {
   const [title, setTitle] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [questions, setQuestions] = useState<Question[]>(() => [createEmptyQuestion()]);
@@ -161,7 +163,7 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
     // 2. Persist through the Content Service and hand the real ID to the parent
     setIsSaving(true);
     try {
-      const createdQuiz = await contentApi.createQuiz(mapQuestionsToQuizPayload({ title }, questions));
+      const createdQuiz = await contentApi.createQuiz(mapQuestionsToQuizPayload({ title, courseId: courseId || undefined }, questions));
       alert("Quiz created successfully!");
       resetAllData();
       onSuccess?.(createdQuiz.id);

@@ -132,13 +132,25 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
         <div className="max-w-[1680px] mx-auto px-[120px]">
           {/* Course header */}
           <div className="mb-12">
-            <button
-              onClick={() => onNavigate("home")}
-              className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline mb-4"
-              data-testid="course-back-btn"
-            >
-              ← Back to My Courses
-            </button>
+            <div className="flex items-center justify-between gap-4 mb-4">
+              <button
+                onClick={() => onNavigate("home")}
+                className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline"
+                data-testid="course-back-btn"
+              >
+                ← Back to My Courses
+              </button>
+              {courseId && (
+                <Button
+                  onClick={() => onNavigate("quick-create", { courseId })}
+                  style={{ height: "48px" }}
+                  className="px-6 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] text-white"
+                  data-testid="course-add-content-btn"
+                >
+                  + Add Content
+                </Button>
+              )}
+            </div>
             <div className="grid grid-cols-3 gap-8">
               <div className="col-span-2">
                 {course?.organization && <Badge className="bg-[#49bbbd] mb-4">{course.organization}</Badge>}

@@ -6,11 +6,16 @@ import Quiz from "../create/quiz/CreateQuiz";
 import Document from "../create/CreateDocument";
 import Flashcard from "../create/CreateFlashcard";
 import Video from "../create/CreateVideo";
+import CourseContextBar from "../shared/CourseContextBar";
 
 interface AdminQuickCreateProps {
   onNavigate: (page: string) => void;
   onSignOut?: () => void;
   currentUser?: { name: string; email: string; avatar?: string };
+  /** Course to preselect in the "Target Course" selector (e.g. when opened from CourseDetail). */
+  initialCourseId?: string;
+  /** When provided, the user is sent back to CourseDetail after saving or via "Back to Course". */
+  onReturnToCourse?: () => void;
 }
 
 type UnsavedCheckFunction = () => boolean;
@@ -19,6 +24,8 @@ type ResetFunction = () => void;
 export default function AdminQuickCreate({
   onNavigate,
   onSignOut,
+  initialCourseId,
+  onReturnToCourse,
 }: AdminQuickCreateProps) {
   // --- STATE ---
   const [currentPage] = useState("quick-create");
@@ -37,6 +44,8 @@ export default function AdminQuickCreate({
     },
   ]);
   const [activeCreator, setActiveCreator] = useState<string | null>(null);
+  // Course every newly created item is attached to ("" means personal content)
+  const [targetCourseId, setTargetCourseId] = useState(initialCourseId ?? "");
 
   // --- REFS ---
   // Ref to communicate with child components for unsaved data
@@ -113,8 +122,8 @@ export default function AdminQuickCreate({
 
   // --- HANDLERS: NAVIGATION WRAPPERS ---
 
-  // Wrapper for internal navigation to check for unsaved changes
-  const handleInternalNavigate = (page: string) => {
+  /** Asks for confirmation when the active creator has unsaved changes. @returns true when it is safe to leave. */
+  const confirmLeaveWithUnsavedChanges = (): boolean => {
     const checkFunction = unsavedDataCheckRef.current;
     
     // Check for unsaved data
@@ -122,7 +131,7 @@ export default function AdminQuickCreate({
       const confirmLeave = window.confirm(
         "You have unsaved changes. Are you sure you want to leave? Your changes will be lost."
       );
-      if (!confirmLeave) return; // Stay on page
+      if (!confirmLeave) return false; // Stay on page
 
       // If confirming leave, reset child data
       if (resetCreatorDataRef.current) {
@@ -130,8 +139,17 @@ export default function AdminQuickCreate({
       }
     }
     
-    // Proceed
-    onNavigate(page);
+    return true;
+  };
+
+  // Wrapper for internal navigation to check for unsaved changes
+  const handleInternalNavigate = (page: string) => {
+    if (confirmLeaveWithUnsavedChanges()) onNavigate(page);
+  };
+
+  /** Returns to the originating CourseDetail screen after the unsaved-changes check. */
+  const handleReturnToCourse = () => {
+    if (onReturnToCourse && confirmLeaveWithUnsavedChanges()) onReturnToCourse();
   };
 
   const handleInternalSignOut = () => {
@@ -178,10 +196,12 @@ export default function AdminQuickCreate({
   const handleCreationSuccess = useCallback(
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     (contentId: string) => {
-      onNavigate("library");
       setActiveCreator(null);
+      // Opened from CourseDetail: go back there so the new item shows up immediately
+      if (onReturnToCourse) onReturnToCourse();
+      else onNavigate("library");
     },
-    [onNavigate]
+    [onNavigate, onReturnToCourse]
   );
 
   const handleCardClick = (typeId: string) => {
@@ -217,6 +237,13 @@ export default function AdminQuickCreate({
             Create and share your own learning content
           </p>
         </div>
+
+        {/* Target course selector */}
+        <CourseContextBar
+          value={targetCourseId}
+          onChange={setTargetCourseId}
+          onReturnToCourse={onReturnToCourse ? handleReturnToCourse : undefined}
+        />
 
         {/* Content Type Cards */}
         <div className="grid grid-cols-4 gap-6 mb-12">
@@ -267,6 +294,7 @@ export default function AdminQuickCreate({
                   activeCreator === "quiz" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
+                courseId={targetCourseId || undefined}
               />
             </div>
             {/* Document */}
@@ -280,6 +308,7 @@ export default function AdminQuickCreate({
                   activeCreator === "document" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
+                courseId={targetCourseId || undefined}
               />
             </div>
 
@@ -294,6 +323,7 @@ export default function AdminQuickCreate({
                   activeCreator === "flashcard" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
+                courseId={targetCourseId || undefined}
               />
             </div>
 
@@ -308,6 +338,7 @@ export default function AdminQuickCreate({
                   activeCreator === "video" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
+                courseId={targetCourseId || undefined}
               />
             </div>
 

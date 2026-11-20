@@ -19,6 +19,8 @@ interface FlashcardProps {
   onResetDataRef: React.MutableRefObject<ResetFunction | null> | null;
   /** Receives the backend ID of the newly created deck. */
   onSuccess: (contentId: string) => void;
+  /** Optional course the new deck is attached to. */
+  courseId?: string;
 }
 
 /**
@@ -39,7 +41,7 @@ const validateCards = (cards: FlashcardCard[]) => {
  * Flashcard deck creation form backed by POST /content/flashcard.
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
-export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: FlashcardProps) {
+export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: FlashcardProps) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -123,7 +125,10 @@ export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuc
     setIsSubmitting(true);
     setSubmitError(null);
     try {
-      const payload = mapCardsToFlashcardPayload({ title, description: description.trim() || undefined }, cards);
+      const payload = mapCardsToFlashcardPayload(
+        { title, description: description.trim() || undefined, courseId: courseId || undefined },
+        cards
+      );
       const created = await contentApi.createFlashcard(payload);
       alert(`"${created.title}" Flashcard set has been successfully created!`);
 

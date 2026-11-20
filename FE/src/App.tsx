@@ -40,6 +40,8 @@ export default function App() {
   const [selectedFlashcard, setSelectedFlashcard] = useState<string | null>(null);
   // Page a learner returns to when leaving a content viewer (course detail, dashboard, ...)
   const [viewerReturnPage, setViewerReturnPage] = useState("home");
+  // Course preselected in QuickCreate when it is opened from CourseDetail (null otherwise)
+  const [quickCreateCourseId, setQuickCreateCourseId] = useState<string | null>(null);
 
   const handleSignIn = (role: "admin" | "user", user?: any) => {
     if (user) {
@@ -80,12 +82,20 @@ export default function App() {
       setSelectedFlashcard(data as string);
     } else if (page === "organization-courses" && data) {
       setSelectedOrganization(data);
+    } else if (page === "quick-create") {
+      // Only an explicit { courseId } carries course context; other entries start fresh
+      setQuickCreateCourseId(data && typeof data === "object" && data.courseId ? String(data.courseId) : null);
     }
   };
 
   if (!isAuthenticated) {
     return <AuthPage onSignIn={handleSignIn} />;
   }
+
+  /** Course-context props for QuickCreate; "Back"/save returns to CourseDetail when set. */
+  const quickCreateCourseProps = quickCreateCourseId
+    ? { initialCourseId: quickCreateCourseId, onReturnToCourse: () => setCurrentPage("course-detail") }
+    : {};
 
   const renderPage = () => {
     if (userRole === "admin") {
@@ -103,7 +113,7 @@ export default function App() {
         case "report":
           return <AdminReport onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "quick-create":
-          return <AdminQuickCreate onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+          return <AdminQuickCreate {...quickCreateCourseProps} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "settings":
           return <AdminSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "profile":
@@ -174,7 +184,7 @@ export default function App() {
         case "organization-courses":
           return <OrganizationCourses organization={selectedOrganization} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "quick-create":
-          return <UserQuickCreate onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+          return <UserQuickCreate {...quickCreateCourseProps} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "dashboard":
           return <UserDashboard onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "history":

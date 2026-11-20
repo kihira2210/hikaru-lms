@@ -15,13 +15,15 @@ interface VideoProps {
   onResetDataRef: React.MutableRefObject<(() => void) | null> | null;
   /** Receives the backend ID of the newly created video. */
   onSuccess: (contentId: string) => void;
+  /** Optional course the new video is attached to. */
+  courseId?: string;
 }
 
 /**
  * YouTube video creation form backed by POST /content/video.
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
-export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess }: VideoProps) {
+export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: VideoProps) {
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -87,6 +89,7 @@ export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess
         title: title.trim(),
         description: description.trim() || undefined,
         youtubeUrl: youtubeUrl.trim(),
+        courseId: courseId || undefined,
       });
       alert(`"${created.title}" created successfully!`);
 
