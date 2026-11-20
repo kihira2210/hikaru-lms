@@ -15,7 +15,7 @@ export class LearningMaterialController {
    */
   createFlashcard = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const deck = await this.materialModule.createFlashcardDeck(req.user!.userId, req.body);
+      const deck = await this.materialModule.createFlashcardDeck(req.user!.userId, req.user!.role, req.body);
       res.status(201).json({ success: true, data: deck });
     } catch (error) {
       sendError(res, error, 'POST /content/flashcard');
@@ -59,7 +59,7 @@ export class LearningMaterialController {
    */
   createDocument = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const document = await this.materialModule.createDocument(req.user!.userId, req.body);
+      const document = await this.materialModule.createDocument(req.user!.userId, req.user!.role, req.body);
       res.status(201).json({ success: true, data: document });
     } catch (error) {
       sendError(res, error, 'POST /content/document');
@@ -72,7 +72,7 @@ export class LearningMaterialController {
    */
   createVideo = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const video = await this.materialModule.createVideo(req.user!.userId, req.body);
+      const video = await this.materialModule.createVideo(req.user!.userId, req.user!.role, req.body);
       res.status(201).json({ success: true, data: video });
     } catch (error) {
       sendError(res, error, 'POST /content/video');

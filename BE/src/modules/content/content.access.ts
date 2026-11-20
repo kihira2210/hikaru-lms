@@ -69,3 +69,26 @@ export function requireText(value: unknown, field: string): string {
   }
   return value.trim();
 }
+
+/** System roles allowed to attach content to a course (publish into course scope). */
+const COURSE_CONTENT_MANAGER_ROLES = ['TEACHER', 'ORG_ADMIN', 'SYS_ADMIN'];
+
+/**
+ * Checks whether a system role may attach content to a course.
+ * @param role - System role from the JWT.
+ */
+export function canManageCourseContent(role: string): boolean {
+  return COURSE_CONTENT_MANAGER_ROLES.includes(role);
+}
+
+/**
+ * Defense-in-depth guard: strips `courseId` from a create/update payload when the caller
+ * is not allowed to manage course content, so learners can only produce personal content.
+ * @param payload - Raw request payload.
+ * @param role - System role from the JWT.
+ * @returns The payload, without `courseId` for non-privileged roles.
+ */
+export function scopeCourseId<T extends { courseId?: string | null }>(payload: T, role: string): T {
+  if (!payload || typeof payload !== 'object' || canManageCourseContent(role)) return payload;
+  return { ...payload, courseId: undefined };
+}

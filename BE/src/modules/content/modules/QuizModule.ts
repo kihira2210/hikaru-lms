@@ -1,7 +1,7 @@
 import { QuizRepository } from '../repositories/QuizRepository';
 import { SubmissionRepository } from '../repositories/SubmissionRepository';
 import { AttemptAnswer, QuizPayload } from '../content.types';
-import { assertCanView, assertOwnerOrAdmin, isContentCreator, isOwnerOrAdmin } from '../content.access';
+import { assertCanView, assertOwnerOrAdmin, isContentCreator, isOwnerOrAdmin, scopeCourseId } from '../content.access';
 import { HttpError, paginated } from '../../../utils/http.util';
 import { buildQuizSnapshot } from '../quiz.snapshot';
 
@@ -51,7 +51,7 @@ export class QuizModule {
   async createQuiz(userId: string, role: string, payload: QuizPayload) {
     if (!isContentCreator(role)) throw HttpError.forbidden('Your role is not allowed to create quizzes.');
     assertValidQuizPayload(payload);
-    return await this.quizRepository.createQuizWithQuestions(userId, payload);
+    return await this.quizRepository.createQuizWithQuestions(userId, scopeCourseId(payload, role));
   }
 
   /**
@@ -90,7 +90,7 @@ export class QuizModule {
     if (!owner) throw HttpError.notFound('Quiz not found.');
     assertOwnerOrAdmin(owner.creatorId, userId, role);
     assertValidQuizPayload(payload);
-    return await this.quizRepository.updateQuizWithQuestions(quizId, payload);
+    return await this.quizRepository.updateQuizWithQuestions(quizId, scopeCourseId(payload, role));
   }
 
   /**

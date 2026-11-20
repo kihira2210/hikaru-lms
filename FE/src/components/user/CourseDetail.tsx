@@ -11,6 +11,7 @@ import { contentApi } from "../../services/contentApi";
 import { mapSummaryToLibraryItem, type LibraryItem } from "../shared/useContentLibrary";
 import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
 import CourseContentRow from "./CourseContentRow";
+import { canManageCourseContent, getCurrentUserRole } from "../../services/permissions";
 
 /** Maximum number of course materials loaded at once (no pagination UI yet). */
 const COURSE_PAGE_SIZE = 100;
@@ -28,6 +29,12 @@ interface CourseDetailProps {
   onNavigate: (page: string, data?: any) => void;
   onSignOut: () => void;
   currentUser: { name: string; email: string; avatar?: string };
+  /** Renders the staff navigation bar instead of the learner one. */
+  isAdmin?: boolean;
+  /** Returns to the screen the course was opened from (defaults to the learner homepage). */
+  onBack?: () => void;
+  /** Label of the back button, matching the destination of `onBack`. */
+  backLabel?: string;
 }
 
 /**
@@ -35,12 +42,22 @@ interface CourseDetailProps {
  * (GET /content/list?courseId=) and marks quizzes the learner has already attempted.
  * @param props - Selected course, navigation callbacks and the signed-in user.
  */
-export default function CourseDetail({ course, onNavigate, onSignOut, currentUser }: CourseDetailProps) {
+export default function CourseDetail({
+  course,
+  onNavigate,
+  onSignOut,
+  currentUser,
+  isAdmin = false,
+  onBack,
+  backLabel = "Back to My Courses",
+}: CourseDetailProps) {
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [attemptedQuizIds, setAttemptedQuizIds] = useState<Set<string>>(new Set());
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const courseId = course?.id != null ? String(course.id) : null;
+  // Learners only consume course content; instructors/admins may add to it
+  const canAddContent = useMemo(() => canManageCourseContent(getCurrentUserRole()), []);
 
   /** Loads the course catalog and the learner's attempts in parallel. */
   const load = useCallback(async () => {
@@ -126,7 +143,7 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="home" currentUser={currentUser} isAdmin={false} />
+      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage={isAdmin ? "course" : "home"} currentUser={currentUser} isAdmin={isAdmin} />
 
       <div className="flex-1 py-16">
         <div className="max-w-[1680px] mx-auto px-[120px]">
@@ -134,13 +151,13 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
           <div className="mb-12">
             <div className="flex items-center justify-between gap-4 mb-4">
               <button
-                onClick={() => onNavigate("home")}
+                onClick={() => (onBack ? onBack() : onNavigate("home"))}
                 className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline"
                 data-testid="course-back-btn"
               >
-                ← Back to My Courses
+                ← {backLabel}
               </button>
-              {courseId && (
+              {courseId && canAddContent && (
                 <Button
                   onClick={() => onNavigate("quick-create", { courseId })}
                   style={{ height: "48px" }}

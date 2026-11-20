@@ -7,6 +7,7 @@ import Document from "../create/CreateDocument";
 import Flashcard from "../create/CreateFlashcard";
 import Video from "../create/CreateVideo";
 import CourseContextBar from "../shared/CourseContextBar";
+import { canManageCourseContent, getCurrentUserRole } from "../../services/permissions";
 
 interface UserQuickCreateProps {
   onNavigate: (page: string) => void;
@@ -45,8 +46,11 @@ export default function UserQuickCreate({
     },
   ]);
   const [activeCreator, setActiveCreator] = useState<string | null>(null);
+  // Only instructors/admins may attach content to a course; learners always create personal content
+  const [canAttachToCourse] = useState(() => canManageCourseContent(getCurrentUserRole()));
   // Course every newly created item is attached to ("" means personal content)
   const [targetCourseId, setTargetCourseId] = useState(initialCourseId ?? "");
+  const effectiveCourseId = canAttachToCourse ? targetCourseId || undefined : undefined;
 
   // --- REFS ---
   // Ref to communicate with child components for unsaved data
@@ -235,12 +239,14 @@ export default function UserQuickCreate({
           </p>
         </div>
 
-        {/* Target course selector */}
-        <CourseContextBar
-          value={targetCourseId}
-          onChange={setTargetCourseId}
-          onReturnToCourse={onReturnToCourse ? handleReturnToCourse : undefined}
-        />
+        {/* Target course selector (instructors/admins only; it also loads the course options) */}
+        {canAttachToCourse && (
+          <CourseContextBar
+            value={targetCourseId}
+            onChange={setTargetCourseId}
+            onReturnToCourse={onReturnToCourse ? handleReturnToCourse : undefined}
+          />
+        )}
 
         {/* Content Type Cards */}
         <div className="grid grid-cols-4 gap-6 mb-12">
@@ -291,7 +297,7 @@ export default function UserQuickCreate({
                   activeCreator === "quiz" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
-                courseId={targetCourseId || undefined}
+                courseId={effectiveCourseId}
               />
             </div>
             {/* Document */}
@@ -305,7 +311,7 @@ export default function UserQuickCreate({
                   activeCreator === "document" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
-                courseId={targetCourseId || undefined}
+                courseId={effectiveCourseId}
               />
             </div>
 
@@ -320,7 +326,7 @@ export default function UserQuickCreate({
                   activeCreator === "flashcard" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
-                courseId={targetCourseId || undefined}
+                courseId={effectiveCourseId}
               />
             </div>
 
@@ -335,7 +341,7 @@ export default function UserQuickCreate({
                   activeCreator === "video" ? resetCreatorDataRef : null
                 }
                 onSuccess={handleCreationSuccess}
-                courseId={targetCourseId || undefined}
+                courseId={effectiveCourseId}
               />
             </div>
 

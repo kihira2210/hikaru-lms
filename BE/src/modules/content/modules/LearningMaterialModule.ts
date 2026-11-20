@@ -5,7 +5,7 @@ import { VideoRepository } from '../repositories/VideoRepository';
 import { QuizRepository } from '../repositories/QuizRepository';
 import { CollectionRepository } from '../repositories/CollectionRepository';
 import { ContentType, DocumentPayload, FlashcardDeckPayload, MaterialUpdatePayload, VideoPayload } from '../content.types';
-import { assertCanView, assertOwnerOrAdmin, requireText } from '../content.access';
+import { assertCanView, assertOwnerOrAdmin, requireText, scopeCourseId } from '../content.access';
 import { HttpError } from '../../../utils/http.util';
 
 /** Accepts youtube.com/watch, youtu.be and youtube.com/embed|shorts links. */
@@ -51,12 +51,13 @@ export class LearningMaterialModule {
   /**
    * Creates a flashcard deck; maps `frontText`/`backText` to Prisma columns.
    * @param userId - Authenticated creator ID.
+   * @param role - System role from the JWT (non-managers cannot attach a course).
    * @param payload - Deck metadata and cards.
    * @returns The created deck.
    */
-  async createFlashcardDeck(userId: string, payload: FlashcardDeckPayload) {
+  async createFlashcardDeck(userId: string, role: string, payload: FlashcardDeckPayload) {
     assertValidDeck(payload);
-    return await this.flashcardRepository.createDeckWithCards(userId, payload);
+    return await this.flashcardRepository.createDeckWithCards(userId, scopeCourseId(payload, role));
   }
 
   /**
@@ -86,16 +87,18 @@ export class LearningMaterialModule {
     if (!deck) throw HttpError.notFound('Flashcard deck not found.');
     assertOwnerOrAdmin(deck.creatorId, userId, role);
     assertValidDeck(payload);
-    return await this.flashcardRepository.updateDeckWithCards(deckId, payload);
+    return await this.flashcardRepository.updateDeckWithCards(deckId, scopeCourseId(payload, role));
   }
 
   /**
    * Creates a study document and optionally links it to a collection owned by the caller.
    * @param userId - Authenticated creator ID.
-   * @param payload - Document metadata and content or file URL.
+   * @param role - System role from the JWT (non-managers cannot attach a course).
+   * @param rawPayload - Document metadata and content or file URL.
    * @returns The created document.
    */
-  async createDocument(userId: string, payload: DocumentPayload) {
+  async createDocument(userId: string, role: string, rawPayload: DocumentPayload) {
+    const payload = scopeCourseId(rawPayload, role);
     const title = requireText(payload?.title, 'title');
     if (!payload.content?.trim() && !payload.fileUrl?.trim()) {
       throw HttpError.badRequest('Either "content" or "fileUrl" is required.');
@@ -122,10 +125,12 @@ export class LearningMaterialModule {
   /**
    * Creates an educational video; maps `youtubeUrl`/`duration` to Prisma columns.
    * @param userId - Authenticated creator ID.
-   * @param payload - Video metadata.
+   * @param role - System role from the JWT (non-managers cannot attach a course).
+   * @param rawPayload - Video metadata.
    * @returns The created video.
    */
-  async createVideo(userId: string, payload: VideoPayload) {
+  async createVideo(userId: string, role: string, rawPayload: VideoPayload) {
+    const payload = scopeCourseId(rawPayload, role);
     const title = requireText(payload?.title, 'title');
     const youtubeUrl = requireText(payload.youtubeUrl, 'youtubeUrl');
     if (!YOUTUBE_URL.test(youtubeUrl)) throw HttpError.badRequest('"youtubeUrl" must be a valid YouTube link.');
@@ -168,10 +173,11 @@ export class LearningMaterialModule {
    * @param materialId - Document or Video ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @param payload - Fields to update.
+   * @param rawPayload - Fields to update (courseId is stripped for non-managers).
    * @returns The updated material.
    */
-  async updateMaterial(materialId: string, userId: string, role: string, payload: MaterialUpdatePayload) {
+  async updateMaterial(materialId: string, userId: string, role: string, rawPayload: MaterialUpdatePayload) {
+    const payload = scopeCourseId(rawPayload, role);
     const material = await this.getMaterialById(materialId, userId, role);
     assertOwnerOrAdmin(material.creatorId, userId, role);
     if (payload?.title !== undefined) requireText(payload.title, 'title');
