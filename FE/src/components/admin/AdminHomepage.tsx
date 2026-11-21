@@ -1,5 +1,6 @@
 import { useState } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
+import { getCurrentUserRole, isPlatformAdmin } from "../../services/permissions";
 import { BarChart3, Users, BookOpen, FileText, Plus } from "lucide-react";
 import { Card } from "../ui/card";
 import { ImageWithFallback } from "../figma/ImageWithFallback";
@@ -98,12 +99,14 @@ export default function AdminHomepage({ onNavigate, onSignOut, currentUser }: Ad
             <h2 className="font-['Poppins',sans-serif] text-[30px] text-black">
               Recent Activity
             </h2>
-            <button
-              onClick={() => onNavigate("report")}
-              className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline"
-            >
-              View All Reports
-            </button>
+            {isPlatformAdmin(getCurrentUserRole()) && (
+              <button
+                onClick={() => onNavigate("report")}
+                className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline"
+              >
+                View All Reports
+              </button>
+            )}
           </div>
           <div className="grid gap-4">
             {recentActivity.map((activity, index) => (

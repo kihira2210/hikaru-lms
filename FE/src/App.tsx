@@ -12,7 +12,6 @@ import AdminLibrary from "./components/admin/AdminLibrary";
 import AdminCourse from "./components/admin/AdminCourse";
 import AdminReport from "./components/admin/AdminReport";
 import AdminQuickCreate from "./components/admin/AdminQuickCreate";
-import AdminSettings from "./components/admin/AdminSettings";
 import UserHomepage from "./components/user/UserHomepage";
 import UserMyOrganization from "./components/user/UserMyOrganization";
 import UserQuickCreate from "./components/user/UserQuickCreate";
@@ -42,6 +41,10 @@ export default function App() {
   const [viewerReturnPage, setViewerReturnPage] = useState("home");
   // Course preselected in QuickCreate when it is opened from CourseDetail (null otherwise)
   const [quickCreateCourseId, setQuickCreateCourseId] = useState<string | null>(null);
+  // Organization scope of the staff course list (undefined = all organizations)
+  const [selectedOrgId, setSelectedOrgId] = useState<string | undefined>(undefined);
+  // List screen CourseDetail's "Back" button returns to (home, organization-courses or course)
+  const [courseReturnPage, setCourseReturnPage] = useState("home");
 
   const handleSignIn = (role: "admin" | "user", user?: any) => {
     if (user) {
@@ -70,8 +73,16 @@ export default function App() {
       setViewerReturnPage(currentPage);
     }
     setCurrentPage(page);
+    if (page === "course") {
+      // Organization cards pass { orgId }; the top-nav "Courses" item clears the scope
+      setSelectedOrgId(data && typeof data === "object" && data.orgId ? String(data.orgId) : undefined);
+    }
     if (page === "course-detail" && data) {
       setSelectedCourse(data);
+      // Remember the list screen the course was opened from (viewers/QuickCreate return here directly)
+      if (!currentPage.startsWith("view-") && currentPage !== "quick-create" && currentPage !== "course-detail") {
+        setCourseReturnPage(currentPage);
+      }
     } else if (page === "view-document" && data) {
       setSelectedDocument(data as string);
     } else if (page === "view-quiz" && data) {
@@ -97,6 +108,17 @@ export default function App() {
     ? { initialCourseId: quickCreateCourseId, onReturnToCourse: () => setCurrentPage("course-detail") }
     : {};
 
+  /** Back-button label of CourseDetail for each origin screen. */
+  const COURSE_BACK_LABELS: Record<string, string> = {
+    home: "Back to My Courses",
+    "organization-courses": "Back to Organization Courses",
+    course: "Back to Courses",
+  };
+  const courseDetailBackProps = {
+    onBack: () => setCurrentPage(courseReturnPage),
+    backLabel: COURSE_BACK_LABELS[courseReturnPage] ?? "Back",
+  };
+
   const renderPage = () => {
     if (userRole === "admin") {
       switch (currentPage) {
@@ -109,20 +131,23 @@ export default function App() {
         case "library":
           return <AdminLibrary onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "course":
-          return <AdminCourse onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+          return <AdminCourse onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} selectedOrgId={selectedOrgId} />;
+        case "course-detail":
+          return <CourseDetail {...courseDetailBackProps} course={selectedCourse} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} isAdmin={true} />;
         case "report":
           return <AdminReport onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "quick-create":
           return <AdminQuickCreate {...quickCreateCourseProps} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         case "settings":
-          return <AdminSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+          // Staff share the API-backed settings screen (GET/PATCH /user/me) with learners
+          return <UserSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} onProfileUpdated={handleProfileUpdated} isAdmin={true} />;
         case "profile":
           return <UserProfile onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} isAdmin={true} />;
         case "view-quiz":
           return selectedQuiz ? (
             <ViewQuiz
               contentId={selectedQuiz}
-              onBack={() => setCurrentPage("library")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onEdit={(id: string) => navigateTo("quick-create", id)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
@@ -135,7 +160,7 @@ export default function App() {
           return selectedDocument ? (
             <DocumentViewer
               contentId={selectedDocument}
-              onBack={() => setCurrentPage("library")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onEdit={(id: string) => navigateTo("quick-create", id)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
@@ -149,7 +174,7 @@ export default function App() {
           return selectedVideo ? (
             <VideoViewer
               contentId={selectedVideo}
-              onBack={() => setCurrentPage("library")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
               currentUser={currentUser}
@@ -162,7 +187,7 @@ export default function App() {
           return selectedFlashcard ? (
             <FlashcardViewer
               contentId={selectedFlashcard}
-              onBack={() => setCurrentPage("library")}
+              onBack={() => setCurrentPage(viewerReturnPage)}
               onNavigate={navigateTo}
               onSignOut={handleSignOut}
               currentUser={currentUser}
@@ -249,7 +274,7 @@ export default function App() {
         case "profile":
           return <UserSettings onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} onProfileUpdated={handleProfileUpdated} />;
         case "course-detail":
-          return <CourseDetail course={selectedCourse} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
+          return <CourseDetail {...courseDetailBackProps} course={selectedCourse} onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
         default:
           return <UserHomepage onNavigate={navigateTo} onSignOut={handleSignOut} currentUser={currentUser} />;
       }

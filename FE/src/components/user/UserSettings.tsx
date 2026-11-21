@@ -25,14 +25,16 @@ interface UserSettingsProps {
   currentUser: { name: string; email: string; avatar?: string };
   /** Notifies the app shell that the profile name changed (refreshes cached user state). */
   onProfileUpdated?: (fullName: string) => void;
+  /** Renders the staff navigation bar (TEACHER, ORG_ADMIN, SYS_ADMIN) instead of the learner one. */
+  isAdmin?: boolean;
 }
 
 /**
- * Single source of truth for viewing and editing the learner's profile and settings.
+ * Single source of truth for viewing and editing the signed-in user's profile and settings (learners and staff).
  * The profile is loaded from GET /user/me; a left sidebar switches between tabs.
  * @param props - Navigation callbacks, the signed-in user and the profile-updated hook.
  */
-export default function UserSettings({ onNavigate, onSignOut, currentUser, onProfileUpdated }: UserSettingsProps) {
+export default function UserSettings({ onNavigate, onSignOut, currentUser, onProfileUpdated, isAdmin = false }: UserSettingsProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
   const [hoveredTab, setHoveredTab] = useState<SettingsTab | null>(null);
   const [user, setUser] = useState<UserProfileDto | null>(null);
@@ -92,7 +94,7 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
 
   return (
     <div className="min-h-screen bg-white">
-      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="settings" currentUser={currentUser} isAdmin={false} />
+      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="settings" currentUser={currentUser} isAdmin={isAdmin} />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
         <div className="mb-12">

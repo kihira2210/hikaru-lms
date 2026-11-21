@@ -56,4 +56,12 @@ export const orgApi = {
    * @returns The organization's courses.
    */
   getOrganizationCourses: (orgId: string) => apiRequest<CourseDto[]>(`/org/${seg(orgId)}/courses`),
+
+  /**
+   * Creates an organization owned by the signed-in user.
+   * @param payload - Organization name and optional description.
+   * @returns The created organization.
+   */
+  createOrganization: (payload: { name: string; description?: string }) =>
+    apiRequest<OrganizationDto>('/org', { method: 'POST', body: JSON.stringify(payload) }),
 };

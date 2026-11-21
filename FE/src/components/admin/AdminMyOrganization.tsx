@@ -1,162 +1,166 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
+import { AlertCircle, BookOpen, Building2, Plus, Users } from "lucide-react";
 import NavigationHeader from "../shared/NavigationHeader";
-import { Building2, Users, BookOpen, Plus, Settings } from "lucide-react";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
+import { Alert, AlertDescription } from "../ui/alert";
+import CreateOrganizationModal from "./CreateOrganizationModal";
+import { useStaffOrganizations, type StaffOrganization } from "./useStaffOrganizations";
+import { canCreateOrganization, getCurrentUserRole, isPlatformAdmin } from "../../services/permissions";
 
 interface AdminMyOrganizationProps {
-  onNavigate: (page: string) => void;
+  onNavigate: (page: string, data?: any) => void;
   onSignOut?: () => void;
   currentUser?: { name: string; email: string; avatar?: string };
 }
 
-export default function AdminMyOrganization({ onNavigate, onSignOut, currentUser }: AdminMyOrganizationProps) {
-  const [currentPage] = useState("organization");
+const STAT_VALUE = "font-['Poppins',sans-serif] text-[20px] text-[#252641]";
+const STAT_LABEL = "font-['Poppins',sans-serif] text-[14px] text-[#696984]";
 
-  const organizations = [
-    {
-      id: 1,
-      name: "Tech Academy",
-      members: 342,
-      courses: 45,
-      status: "active",
-      description: "Premier technology education institution",
-    },
-    {
-      id: 2,
-      name: "Business Institute",
-      members: 567,
-      courses: 78,
-      status: "active",
-      description: "Professional business training center",
-    },
-    {
-      id: 3,
-      name: "Code School",
-      members: 234,
-      courses: 32,
-      status: "active",
-      description: "Learn coding from scratch",
-    },
-    {
-      id: 4,
-      name: "Design Hub",
-      members: 189,
-      courses: 28,
-      status: "pending",
-      description: "Creative design courses for professionals",
-    },
-  ];
+/**
+ * Staff organization list: all organizations for SYS_ADMIN, the user's own otherwise.
+ * Clicking a card opens the course list scoped to that organization.
+ * @param props - Navigation callbacks and the signed-in staff member.
+ */
+export default function AdminMyOrganization({ onNavigate, onSignOut, currentUser }: AdminMyOrganizationProps) {
+  const { organizations, isLoading, error, reload } = useStaffOrganizations();
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const role = getCurrentUserRole();
+  const isSysAdmin = isPlatformAdmin(role);
+  const showAddOrganization = canCreateOrganization(role);
+
+  /** Opens the course list scoped to one organization. */
+  const openCourses = (org: StaffOrganization) => onNavigate("course", { orgId: org.id });
+
+  /** The inner button must not also trigger the card click. */
+  const stop = (e: MouseEvent, action: () => void) => {
+    e.stopPropagation();
+    action();
+  };
+
+  const handleCreated = () => {
+    setIsCreateOpen(false);
+    void reload();
+  };
+
+  const renderCard = (org: StaffOrganization) => {
+    const isActive = org.status === "ACTIVE";
+    return (
+      <Card
+        key={org.id}
+        onClick={() => openCourses(org)}
+        className="p-8 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] hover:shadow-xl transition-all cursor-pointer"
+        style={{ cursor: "pointer" }}
+        data-testid={`org-card-${org.id}`}
+      >
+        <div className="flex items-start justify-between mb-6">
+          <div className="flex items-center gap-4">
+            <div className="p-4 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
+              <Building2 className="size-8 text-[#49bbbd]" />
+            </div>
+            <div>
+              <h2 className="font-['Poppins',sans-serif] text-[24px] text-[#252641] mb-1">{org.name}</h2>
+              <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
+                {org.description?.trim() || "No description provided."}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {org.isVerified && <Badge className="bg-[#545ae8]">Verified</Badge>}
+            <Badge variant={isActive ? "default" : "secondary"} className={isActive ? "bg-[#49bbbd]" : "bg-gray-300"}>
+              {org.status}
+            </Badge>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 mb-6">
+          <div className="flex items-center gap-3">
+            <Users className="size-5 text-[#696984]" />
+            <div>
+              <p className={STAT_VALUE}>{org.memberCount}</p>
+              <p className={STAT_LABEL}>Members</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-3">
+            <BookOpen className="size-5 text-[#696984]" />
+            <div>
+              <p className={STAT_VALUE}>{org.courseCount}</p>
+              <p className={STAT_LABEL}>Courses</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex gap-3">
+          <Button
+            variant="outline"
+            className="flex-1 h-[50px] rounded-[12px]"
+            onClick={(e) => stop(e, () => openCourses(org))}
+            data-testid={`org-view-courses-btn-${org.id}`}
+          >
+            <BookOpen className="size-4 mr-2" />
+            View Courses
+          </Button>
+        </div>
+      </Card>
+    );
+  };
+
+  const renderContent = () => {
+    if (isLoading) {
+      return <div className="py-10 text-center text-gray-500" data-testid="orgs-loading">Loading organizations...</div>;
+    }
+    if (error) {
+      return (
+        <Alert variant="destructive" data-testid="orgs-error">
+          <AlertCircle />
+          <AlertDescription className="flex items-center justify-between gap-4">
+            <span>{error}</span>
+            <Button variant="outline" size="sm" onClick={() => void reload()} data-testid="orgs-retry-btn">Retry</Button>
+          </AlertDescription>
+        </Alert>
+      );
+    }
+    if (organizations.length === 0) {
+      return <div className="py-10 text-center text-gray-500" data-testid="orgs-empty">You do not belong to any organization yet.</div>;
+    }
+    return <div className="grid grid-cols-2 gap-8">{organizations.map(renderCard)}</div>;
+  };
 
   return (
     <div className="min-h-screen bg-white">
-      <NavigationHeader 
-        onNavigate={onNavigate} 
-        onSignOut={onSignOut ?? (() => {})} 
-        currentPage="organization" 
+      <NavigationHeader
+        onNavigate={onNavigate}
+        onSignOut={onSignOut ?? (() => {})}
+        currentPage="organization"
         currentUser={currentUser ?? { name: "Admin" }}
         isAdmin={true}
       />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
-        {/* Header */}
         <div className="flex items-center justify-between mb-12">
           <div>
-            <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">
-              My Organizations
-            </h1>
+            <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">My Organizations</h1>
             <p className="font-['Poppins',sans-serif] text-[20px] text-[#696984]">
-              Manage all organizations in your platform
+              {isSysAdmin ? "Manage all organizations in your platform" : "Organizations you belong to"}
             </p>
           </div>
-          <Button className="h-[60px] px-8 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]">
-            <Plus className="size-5 mr-2" />
-            Add Organization
-          </Button>
-        </div>
-
-        {/* Organizations Grid */}
-        <div className="grid grid-cols-2 gap-8">
-          {organizations.map((org) => (
-            <Card
-              key={org.id}
-              className="p-8 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] hover:shadow-xl transition-all cursor-pointer"
+          {showAddOrganization && (
+            <Button
+              onClick={() => setIsCreateOpen(true)}
+              className="h-[60px] px-8 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]"
+              data-testid="add-org-btn"
             >
-              <div className="flex items-start justify-between mb-6">
-                <div className="flex items-center gap-4">
-                  <div className="p-4 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
-                    <Building2 className="size-8 text-[#49bbbd]" />
-                  </div>
-                  <div>
-                    <h2 className="font-['Poppins',sans-serif] text-[24px] text-[#252641] mb-1">
-                      {org.name}
-                    </h2>
-                    <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984]">
-                      {org.description}
-                    </p>
-                  </div>
-                </div>
-                <Badge
-                  variant={org.status === "active" ? "default" : "secondary"}
-                  className={`${
-                    org.status === "active" ? "bg-[#49bbbd]" : "bg-gray-300"
-                  }`}
-                >
-                  {org.status}
-                </Badge>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4 mb-6">
-                <div className="flex items-center gap-3">
-                  <Users className="size-5 text-[#696984]" />
-                  <div>
-                    <p className="font-['Poppins',sans-serif] text-[20px] text-[#252641]">
-                      {org.members}
-                    </p>
-                    <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                      Members
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <BookOpen className="size-5 text-[#696984]" />
-                  <div>
-                    <p className="font-['Poppins',sans-serif] text-[20px] text-[#252641]">
-                      {org.courses}
-                    </p>
-                    <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                      Courses
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex gap-3">
-                <Button
-                  variant="outline"
-                  className="flex-1 h-[50px] rounded-[12px]"
-                  onClick={() => onNavigate("manage-users")}
-                >
-                  <Users className="size-4 mr-2" />
-                  Manage Users
-                </Button>
-                <Button
-                  variant="outline"
-                  className="flex-1 h-[50px] rounded-[12px]"
-                  onClick={() => onNavigate("course")}
-                >
-                  <BookOpen className="size-4 mr-2" />
-                  View Courses
-                </Button>
-                <Button variant="outline" className="h-[50px] px-4 rounded-[12px]">
-                  <Settings className="size-4" />
-                </Button>
-              </div>
-            </Card>
-          ))}
+              <Plus className="size-5 mr-2" />
+              Add Organization
+            </Button>
+          )}
         </div>
+
+        {renderContent()}
       </div>
+
+      {isCreateOpen && <CreateOrganizationModal onClose={() => setIsCreateOpen(false)} onCreated={handleCreated} />}
     </div>
   );
 }

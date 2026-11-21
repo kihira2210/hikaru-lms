@@ -5,6 +5,7 @@ import { Input } from "./ui/input";
 import { Checkbox } from "./ui/checkbox";
 import { Eye } from "lucide-react";
 import { identityApi, HikaruUser } from "../services/apiClient";
+import { isStaffRole } from "../services/permissions";
 
 interface AuthPageProps {
   onSignIn: (role: "admin" | "user", user?: HikaruUser) => void;
@@ -37,12 +38,8 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
         }
 
         const { user } = await identityApi.login(identifier, formData.password);
-        const mappedRole =
-          user.isSystemAdmin ||
-          user.role === "SYS_ADMIN" ||
-          user.role === "ORG_ADMIN"
-            ? "admin"
-            : "user";
+        // Instructors and administrators use the staff workspace; learners use the user one
+        const mappedRole = user.isSystemAdmin || isStaffRole(user.role) ? "admin" : "user";
 
         onSignIn(mappedRole, user);
       } else {
