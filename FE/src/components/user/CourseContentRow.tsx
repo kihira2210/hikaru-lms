@@ -1,4 +1,5 @@
-import { CheckCircle, PlayCircle } from "lucide-react";
+import type { MouseEvent } from "react";
+import { CheckCircle, Pencil, PlayCircle, Trash2 } from "lucide-react";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -12,13 +13,17 @@ interface CourseContentRowProps {
   /** True when the learner already has an attempt on this quiz. */
   completed: boolean;
   onOpen: (item: LibraryItem) => void;
+  /** Course Owner/Co-Instructor action; the button is hidden when omitted. */
+  onEdit?: (item: LibraryItem) => void;
+  /** Course Owner/Co-Instructor action; the button is hidden when omitted. */
+  onDelete?: (item: LibraryItem) => void;
 }
 
 /**
  * One learning material row in the course content list.
- * @param props - Item data, position, completion flag and open handler.
+ * @param props - Item data, position, completion flag, open handler and optional manage actions.
  */
-export default function CourseContentRow({ item, position, completed, onOpen }: CourseContentRowProps) {
+export default function CourseContentRow({ item, position, completed, onOpen, onEdit, onDelete }: CourseContentRowProps) {
   const meta = CONTENT_TYPE_META[item.kind];
   const TypeIcon = meta.icon;
   const countLabel = formatItemCount(item.kind, item.itemCount);
@@ -53,6 +58,37 @@ export default function CourseContentRow({ item, position, completed, onOpen }: 
             </span>
           </div>
         </div>
+
+        {/* Manage actions (course Owners and Co-Instructors) */}
+        {onEdit && (
+          <Button
+            variant="outline"
+            className="h-[50px] rounded-[12px]"
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              onEdit(item);
+            }}
+            title="Edit content"
+            data-testid={`course-content-edit-btn-${item.id}`}
+          >
+            <Pencil className="size-4" />
+          </Button>
+        )}
+        {onDelete && (
+          <Button
+            variant="outline"
+            className="h-[50px] rounded-[12px]"
+            style={{ color: "#e63946" }}
+            onClick={(e: MouseEvent) => {
+              e.stopPropagation();
+              onDelete(item);
+            }}
+            title="Delete content"
+            data-testid={`course-content-delete-btn-${item.id}`}
+          >
+            <Trash2 className="size-4" />
+          </Button>
+        )}
 
         {/* Status / action */}
         {completed ? (

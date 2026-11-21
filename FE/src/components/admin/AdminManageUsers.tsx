@@ -20,17 +20,16 @@ import { tokenStorage } from "../../services/httpClient";
 /** Page size of the user directory (backend caps `limit` at 100). */
 const USER_PAGE_SIZE = 100;
 
-const TABLE_HEADERS = ["User", "Email", "Role", "Change Role", "Status", "Actions"];
+const TABLE_HEADERS = ["User", "Email", "Workspace", "Admin Access", "Status", "Actions"];
 
-/** Three-tier operational model shown above the user table. */
+/** Two-workspace model shown above the user table (course rights are contextual, not global). */
 const ROLE_TIERS = [
-  { label: "Student", color: "#545ae8", summary: "Enrolls in courses, takes quizzes, and receives AI gap diagnosis." },
   {
-    label: "Instructor / Organization Admin",
+    label: "User",
     color: "#49bbbd",
-    summary: "Creates AI quizzes & study materials and manages assigned organizations/courses.",
+    summary: "Learns, creates personal content, and owns or co-teaches organizations/courses (Owner / Co-Instructor / Student per course).",
   },
-  { label: "System Admin", color: "#e63946", summary: "Platform-wide user role assignment, account status, and system reports." },
+  { label: "Admin", color: "#e63946", summary: "Platform oversight: organizations, user accounts, admin access and system reports." },
 ];
 
 interface AdminManageUsersProps {
@@ -112,8 +111,11 @@ export default function AdminManageUsers({ onNavigate, onSignOut, currentUser }:
 
   const handleChangeRole = (user: AdminUserDto, role: AdminSystemRole) => {
     if (role === user.role) return;
-    const label = formatUserRole({ role, isSystemAdmin: false });
-    void runUserAction(user.id, () => updateAdminUserRole(user.id, role), `${user.email} is now ${label}.`);
+    const granting = role === "SYS_ADMIN";
+    const question = granting ? `Grant Admin access to ${user.email}?` : `Revoke Admin access from ${user.email}?`;
+    if (!window.confirm(question)) return;
+    const message = granting ? `${user.email} is now an Admin.` : `${user.email} is now a regular User.`;
+    void runUserAction(user.id, () => updateAdminUserRole(user.id, role), message);
   };
 
   const renderBody = () => {
@@ -184,7 +186,7 @@ export default function AdminManageUsers({ onNavigate, onSignOut, currentUser }:
         {/* Role hierarchy legend */}
         <div
           className="mb-8"
-          style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}
+          style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 16 }}
           data-testid="admin-users-role-legend"
         >
           {ROLE_TIERS.map((tier) => (

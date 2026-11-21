@@ -2,18 +2,20 @@ import React from "react";
 import { Lock, Pencil, Share2, Trash2 } from "lucide-react";
 import { Card } from "../ui/card";
 import { Badge } from "../ui/badge";
-import { CONTENT_TYPE_META, formatDate, formatItemCount } from "../shared/contentTypeMeta";
-import type { LibraryItem } from "../shared/useContentLibrary";
+import { CONTENT_TYPE_META, formatDate, formatItemCount } from "./contentTypeMeta";
+import type { LibraryItem } from "./useContentLibrary";
 
 interface LibraryContentCardProps {
   item: LibraryItem;
   onOpen: (item: LibraryItem) => void;
-  onEdit: (item: LibraryItem) => void;
-  onDelete: (item: LibraryItem) => void;
+  /** Edit action; the button is hidden when omitted (e.g. content owned by someone else). */
+  onEdit?: (item: LibraryItem) => void;
+  /** Delete action; the button is hidden when omitted. */
+  onDelete?: (item: LibraryItem) => void;
 }
 
 /**
- * Admin library card: type icon, visibility, course, creator and edit/delete actions.
+ * Library card: type icon, visibility, course, creator and optional edit/delete actions.
  * Clicking the card body opens the viewer.
  * @param props - Content row plus open, edit and delete callbacks.
  */
@@ -34,6 +36,7 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
         </div>
         <div className="flex items-center gap-2">
           {item.isPublic ? <Share2 className="size-5 text-[#49bbbd]" /> : <Lock className="size-5 text-[#696984]" />}
+          {onEdit && (
           <button
             type="button"
             onClick={(e) => {
@@ -46,6 +49,8 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
           >
             <Pencil className="size-5 text-[#545ae8]" />
           </button>
+          )}
+          {onDelete && (
           <button
             type="button"
             onClick={(e) => {
@@ -58,6 +63,7 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
           >
             <Trash2 className="size-5 text-red-500" />
           </button>
+          )}
         </div>
       </div>
 

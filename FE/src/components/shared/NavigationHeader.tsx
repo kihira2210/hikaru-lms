@@ -1,7 +1,6 @@
 import Logo from "../../assets/Home-logo.png";
 import Avatar from "../../assets/Lina-avatar.png";
 import { tokenStorage } from "../../services/httpClient";
-import { getCurrentUserRole, isPlatformAdmin } from "../../services/permissions";
 import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu,
@@ -29,29 +28,26 @@ export default function NavigationHeader({
   const displayName = tokenStorage.getStoredUser() ? tokenStorage.getDisplayName() : currentUser?.name || "User";
 
   // --- MENU CONFIG ---
-  // `platformOnly` items call SYS_ADMIN-only endpoints (/admin/*), so other staff never see them
+  // Admin workspace (SYS_ADMIN only): platform oversight
   const adminMenuItems = [
     { id: "organization", label: "Organizations" },
-    { id: "manage-users", label: "Manage Users", platformOnly: true },
-    { id: "library", label: "Library" },
-    { id: "course", label: "Courses" },
-    { id: "report", label: "Reports", platformOnly: true },
-    { id: "quick-create", label: "Quick Create" },
+    { id: "manage-users", label: "Manage Users" },
+    { id: "report", label: "Reports" },
     { id: "settings", label: "Settings" },
   ];
-  const showPlatformItems = isPlatformAdmin(getCurrentUserRole());
 
+  // User workspace: learning plus owning/co-teaching organizations and courses
   const userMenuItems = [
-    { id: "organization", label: "Organizations" },
-    { id: "quick-create", label: "Quick Create" },
     { id: "dashboard", label: "Dashboard" },
+    { id: "organization", label: "Organizations" },
+    { id: "course", label: "Courses" },
+    { id: "library", label: "Library" },
+    { id: "quick-create", label: "Quick Create" },
     { id: "history", label: "History" },
     { id: "settings", label: "Settings" },
   ];
 
-  const menuItems = isAdmin
-    ? adminMenuItems.filter((item) => !item.platformOnly || showPlatformItems)
-    : userMenuItems;
+  const menuItems = isAdmin ? adminMenuItems : userMenuItems;
 
   // --- RENDER ---
   return (
@@ -68,13 +64,14 @@ export default function NavigationHeader({
         </button>
 
         {/* Navigation Items */}
-        <nav className="flex items-center gap-8">
+        <nav className="flex items-center" style={{ gap: isAdmin ? 32 : 24 }}>
           {menuItems.map((item) => (
             <button
               key={item.id}
               onClick={() => onNavigate(item.id)}
               data-testid={`nav-${item.id}`}
-              className={`font-['Poppins',sans-serif] text-[22px] tracking-[0.44px] transition-colors hover:text-[#49bbbd] ${
+              style={{ fontSize: isAdmin ? 22 : 19 }}
+              className={`font-['Poppins',sans-serif] tracking-[0.44px] transition-colors hover:text-[#49bbbd] ${
                 currentPage === item.id ? "text-[#49bbbd]" : "text-[#5b5b5b] cursor-pointer"
               }`}
             >

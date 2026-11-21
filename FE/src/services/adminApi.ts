@@ -1,9 +1,8 @@
 /**
- * Admin Service API client (/api/v1/admin, SYS_ADMIN only) plus the organization
- * course-creation endpoint used by the admin course screen.
+ * Admin Service API client (/api/v1/admin, SYS_ADMIN only): platform statistics,
+ * user directory and organization oversight.
  */
 import { apiRequest, toQueryString } from './httpClient';
-import type { CourseDto } from './orgApi';
 
 /** Account statuses accepted by PATCH /admin/users/:id/status. */
 export const ADMIN_USER_STATUSES = ['ACTIVE', 'LOCKED'] as const;
@@ -51,13 +50,6 @@ export interface AdminUserQuery {
   status?: string;
   page?: number;
   limit?: number;
-}
-
-/** Body of POST /org/:id/course. */
-export interface CreateCoursePayload {
-  title: string;
-  description?: string;
-  inviteCode?: string;
 }
 
 /** Organization row returned by GET /admin/orgs (relation counts are flattened). */
@@ -125,13 +117,21 @@ export const updateAdminUserRole = (userId: string, role: AdminSystemRole) =>
   });
 
 /**
- * Creates a course inside an organization (requires organization management rights).
+ * Marks an organization as verified or unverified.
  * @param orgId - Organization ID.
- * @param payload - Course title, optional description and invite code.
- * @returns The created course.
+ * @param isVerified - New verification flag.
+ * @returns The updated organization.
  */
-export const createOrganizationCourse = (orgId: string, payload: CreateCoursePayload) =>
-  apiRequest<CourseDto>(`/org/${seg(orgId)}/course`, {
-    method: 'POST',
-    body: JSON.stringify(payload),
+export const verifyAdminOrg = (orgId: string, isVerified: boolean) =>
+  apiRequest<AdminOrganizationDto>(`/admin/orgs/${seg(orgId)}/verify`, {
+    method: 'PATCH',
+    body: JSON.stringify({ isVerified }),
   });
+
+/**
+ * Permanently deletes an organization with its courses and memberships.
+ * @param orgId - Organization ID.
+ * @returns The deleted organization ID.
+ */
+export const deleteAdminOrg = (orgId: string) =>
+  apiRequest<{ id: string }>(`/admin/orgs/${seg(orgId)}`, { method: 'DELETE' });

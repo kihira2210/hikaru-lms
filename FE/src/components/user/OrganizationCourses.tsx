@@ -1,47 +1,56 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, BookOpen, Users } from "lucide-react";
+import { AlertCircle, Plus } from "lucide-react";
+import { toast } from "sonner";
 import NavigationHeader from "../shared/NavigationHeader";
 import Footer from "../shared/Footer";
-import { Card } from "../ui/card";
 import { Button } from "../ui/button";
-import { Badge } from "../ui/badge";
 import { Alert, AlertDescription } from "../ui/alert";
-import { orgApi, type CourseDto } from "../../services/orgApi";
+import CreateCourseModal from "../shared/CreateCourseModal";
+import { errorMessage } from "../shared/ModalShell";
+import CourseCard from "./CourseCard";
+import JoinCourseForm from "./JoinCourseForm";
+import { orgApi, type CourseDto, type OrganizationDto } from "../../services/orgApi";
 
 interface OrganizationCoursesProps {
-  /** Organization selected on the "My Organizations" screen. */
+  /** Organization scope; `null` lists every course of the user (top-nav "Courses"). */
   organization: { id: string; name: string } | null;
   onNavigate: (page: string, data?: any) => void;
   onSignOut: () => void;
   currentUser: { name: string; email: string; avatar?: string };
 }
 
+const FONT = "font-['Poppins',sans-serif]";
+
 /**
- * Course list of one organization, backed by GET /org/:id/courses.
- * Clicking a course opens CourseDetail with the real course ID.
- * @param props - Selected organization, navigation callbacks and the signed-in user.
+ * Unified Courses screen of the User workspace. Scoped to one organization it lists that
+ * organization's courses (GET /org/:id/courses); unscoped it lists the user's own courses
+ * (GET /org/my). Includes join-by-code, and create/edit/delete for organization/course owners.
+ * @param props - Optional organization scope, navigation callbacks and the signed-in user.
  */
 export default function OrganizationCourses({ organization, onNavigate, onSignOut, currentUser }: OrganizationCoursesProps) {
   const [courses, setCourses] = useState<CourseDto[]>([]);
+  const [ownedOrgs, setOwnedOrgs] = useState<OrganizationDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [editing, setEditing] = useState<CourseDto | null>(null);
   const orgId = organization?.id ?? null;
+  // Create Course is offered in owned organizations only (scoped: that org; unscoped: any owned org)
+  const creatableOrgs = orgId ? ownedOrgs.filter((o) => o.id === orgId) : ownedOrgs;
 
-  /** Fetches the organization's courses. */
+  /** Loads the course list and the user's owned organizations. */
   const load = useCallback(async () => {
-    // 1. Nothing to fetch without a selected organization
-    if (!orgId) {
-      setIsLoading(false);
-      return;
-    }
     setIsLoading(true);
     setError(null);
     try {
-      // 2. Load the course list from the Organization Service
-      setCourses(await orgApi.getOrganizationCourses(orgId));
+      // 1. /org/my provides ownership flags (and the course list when unscoped)
+      const mine = await orgApi.getMyOrganizations();
+      setOwnedOrgs(mine.organizations.filter((o) => o.isOwner));
+      // 2. Scoped screens list every course of the organization
+      setCourses(orgId ? await orgApi.getOrganizationCourses(orgId) : mine.courses);
     } catch (err) {
-      console.error("Failed to load organization courses", err);
-      setError(err instanceof Error && err.message ? err.message : "Failed to load courses.");
+      console.error("Failed to load courses", err);
+      setError(errorMessage(err, "Failed to load courses."));
     } finally {
       setIsLoading(false);
     }
@@ -51,14 +60,34 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
     void load();
   }, [load]);
 
-  /** Opens CourseDetail with the fields it renders. */
+  /** Opens CourseDetail with the identifiers it needs to fetch fresh metadata. */
   const openCourse = (course: CourseDto) =>
     onNavigate("course-detail", {
       id: course.id,
+      orgId: course.organizationId,
       title: course.title,
       organization: course.organization?.name ?? organization?.name,
       description: course.description ?? undefined,
     });
+
+  /** Confirms and deletes an owned course. */
+  const handleDelete = async (course: CourseDto) => {
+    if (!window.confirm(`Delete the course "${course.title}"? Its content will be detached from the course.`)) return;
+    try {
+      await orgApi.deleteCourse(course.organizationId, course.id);
+      toast.success(`Course "${course.title}" deleted.`);
+      setCourses((prev) => prev.filter((c) => c.id !== course.id));
+    } catch (err) {
+      toast.error(errorMessage(err, "Failed to delete the course."));
+    }
+  };
+
+  /** Closes the create/edit modal and refreshes the list. */
+  const handleSaved = () => {
+    setIsCreateOpen(false);
+    setEditing(null);
+    void load();
+  };
 
   const renderBody = () => {
     if (isLoading) {
@@ -75,48 +104,17 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
         </Alert>
       );
     }
-    if (!orgId || courses.length === 0) {
+    if (courses.length === 0) {
       return (
         <div className="py-10 text-center text-gray-500" data-testid="org-courses-empty">
-          {orgId ? "This organization has no courses yet." : "No organization selected."}
+          {orgId ? "This organization has no courses yet." : "You have no courses yet. Join one with an invite code."}
         </div>
       );
     }
     return (
       <div className="grid grid-cols-3 gap-8">
         {courses.map((course) => (
-          <Card
-            key={course.id}
-            className="rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)] hover:shadow-xl transition-all overflow-hidden cursor-pointer"
-            onClick={() => openCourse(course)}
-            data-testid={`org-course-card-${course.id}`}
-          >
-            <div className="p-6 flex flex-col" style={{ height: "100%" }}>
-              <div className="flex items-center justify-between mb-4">
-                <div className="p-3 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
-                  <BookOpen className="size-6 text-[#49bbbd]" />
-                </div>
-                {course.category && <Badge className="bg-[#545ae8]">{course.category}</Badge>}
-              </div>
-              <h3 className="font-['Poppins',sans-serif] text-[20px] text-[#252641] mb-2 line-clamp-1">{course.title}</h3>
-              <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984] mb-4 line-clamp-2" style={{ minHeight: 42 }}>
-                {course.description || "No description provided."}
-              </p>
-              <div className="flex items-center gap-2 mb-6">
-                <Users className="size-4 text-[#696984]" />
-                <span className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
-                  {course._count?.members ?? 0} members
-                </span>
-              </div>
-              <Button
-                className="w-full h-[50px] rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]"
-                style={{ marginTop: "auto" }}
-                data-testid={`org-course-open-btn-${course.id}`}
-              >
-                Open Course
-              </Button>
-            </div>
-          </Card>
+          <CourseCard key={course.id} course={course} onOpen={openCourse} onEdit={setEditing} onDelete={(c) => void handleDelete(c)} />
         ))}
       </div>
     );
@@ -124,28 +122,54 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
-      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="organization" currentUser={currentUser} isAdmin={false} />
+      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage={orgId ? "organization" : "course"} currentUser={currentUser} isAdmin={false} />
 
       <div className="flex-1 py-16">
         <div className="max-w-[1680px] mx-auto px-[120px]">
           <div className="mb-12">
-            <button
-              onClick={() => onNavigate("organization")}
-              className="font-['Poppins',sans-serif] text-[18px] text-[#49bbbd] hover:underline mb-4"
-              data-testid="org-courses-back-btn"
-            >
-              ← Back to My Organizations
-            </button>
-            <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4" data-testid="org-courses-title">
-              {organization?.name ?? "Organization"} - Courses
-            </h1>
-            <p className="font-['Poppins',sans-serif] text-[20px] text-[#696984]">Open a course to study its materials</p>
+            {orgId && (
+              <button
+                onClick={() => onNavigate("organization")}
+                className={`${FONT} text-[18px] text-[#49bbbd] hover:underline mb-4`}
+                data-testid="org-courses-back-btn"
+              >
+                ← Back to My Organizations
+              </button>
+            )}
+            <div className="flex items-end justify-between" style={{ gap: 24, flexWrap: "wrap" }}>
+              <div>
+                <h1 className={`${FONT} text-[44px] text-[#2f327d] mb-4`} data-testid="org-courses-title">
+                  {orgId ? `${organization?.name ?? "Organization"} - Courses` : "My Courses"}
+                </h1>
+                <p className={`${FONT} text-[20px] text-[#696984]`}>
+                  {orgId ? "Courses offered by this organization" : "Courses you own, co-teach or study"}
+                </p>
+              </div>
+              <div className="flex items-center gap-4" style={{ flexWrap: "wrap" }}>
+                <JoinCourseForm onJoined={() => void load()} />
+                {creatableOrgs.length > 0 && (
+                  <Button
+                    onClick={() => setIsCreateOpen(true)}
+                    className="h-[60px] px-8 rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c]"
+                    data-testid="create-course-btn"
+                  >
+                    <Plus className="size-5 mr-2" />
+                    Create Course
+                  </Button>
+                )}
+              </div>
+            </div>
           </div>
           {renderBody()}
         </div>
       </div>
 
       <Footer />
+
+      {isCreateOpen && (
+        <CreateCourseModal organizations={creatableOrgs} defaultOrgId={orgId ?? undefined} onClose={() => setIsCreateOpen(false)} onCreated={handleSaved} />
+      )}
+      {editing && <CreateCourseModal organizations={ownedOrgs} course={editing} onClose={() => setEditing(null)} onCreated={handleSaved} />}
     </div>
   );
 }

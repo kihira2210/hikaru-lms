@@ -96,6 +96,7 @@ export default function UserHomepage({
         if (orgAndCourses?.courses && orgAndCourses.courses.length > 0) {
           const mappedCourses = orgAndCourses.courses.map((c, idx) => ({
             id: c.id,
+            orgId: c.organizationId,
             title: c.title,
             organization: c.organization?.name || "Hikaru Academy",
             progress: 65,

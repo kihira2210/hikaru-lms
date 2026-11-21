@@ -8,10 +8,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import type { ContentKind } from "../../types/content";
 import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
 import { useContentLibrary, type LibraryItem } from "../shared/useContentLibrary";
-import LibraryContentCard from "./LibraryContentCard";
-import HistoryContentPanel from "../user/HistoryContentPanel";
+import LibraryContentCard from "../shared/LibraryContentCard";
+import HistoryContentPanel from "./HistoryContentPanel";
+import { getCurrentUserId, getCurrentUserRole, isPlatformAdmin } from "../../services/permissions";
 
-interface AdminLibraryProps {
+interface UserLibraryProps {
   onNavigate: (page: string, data?: any) => void;
   onSignOut: () => void;
   currentUser?: { name: string; email: string; avatar?: string };
@@ -21,16 +22,19 @@ interface AdminLibraryProps {
 const KIND_TABS: ContentKind[] = ["quiz", "document", "video", "flashcard"];
 
 /**
- * Admin content library backed by the Content Service catalog
- * (GET /content/list, GET /content/search, DELETE /content/:id).
- * Editors are rendered inline because the app router has no dedicated edit route.
+ * Content library of the User workspace, backed by the Content Service catalog
+ * (GET /content/list, GET /content/search, DELETE /content/:id). Edit/delete actions are
+ * offered on the user's own content only; editors are rendered inline.
  */
-export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: AdminLibraryProps) {
+export default function UserLibrary({ currentUser, onNavigate, onSignOut }: UserLibraryProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const { items, isLoading, error, reload, deleteItem } = useContentLibrary({ query: searchQuery });
   const [editing, setEditing] = useState<{ id: string; kind: ContentKind } | null>(null);
   // Filled by the active editor with its unsaved-changes check
   const unsavedCheckRef = useRef<(() => boolean) | null>(null);
+  const currentUserId = getCurrentUserId();
+  /** Only creators (and platform admins) may edit/delete an item from the library. */
+  const canModify = (item: LibraryItem) => item.creatorId === currentUserId || isPlatformAdmin(getCurrentUserRole());
 
   /** Leaves the inline editor, asking first when it reports unsaved changes. */
   const guardedNavigate = (page: string, data?: any) => {
@@ -80,8 +84,8 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
             key={item.id}
             item={item}
             onOpen={handleOpen}
-            onEdit={(row) => handleEdit(row.id, row.kind)}
-            onDelete={(row) => void handleDeleteContent(row)}
+            onEdit={canModify(item) ? (row) => handleEdit(row.id, row.kind) : undefined}
+            onDelete={canModify(item) ? (row) => void handleDeleteContent(row) : undefined}
           />
         ))}
       </div>
@@ -94,8 +98,8 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
         onNavigate={guardedNavigate}
         onSignOut={onSignOut}
         currentPage="library"
-        isAdmin={true}
-        currentUser={currentUser ?? { name: "Admin" }}
+        isAdmin={false}
+        currentUser={currentUser ?? { name: "User" }}
       />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
@@ -117,7 +121,7 @@ export default function AdminLibrary({ currentUser, onNavigate, onSignOut }: Adm
           <div>
             <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">Content Library</h1>
             <p className="font-['Poppins',sans-serif] text-[20px] text-[#696984]">
-              Browse and manage all content across organizations
+              Browse shared study materials and manage your own
             </p>
           </div>
           <Button

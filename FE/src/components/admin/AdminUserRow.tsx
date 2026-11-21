@@ -2,8 +2,7 @@ import { Mail, Shield, User } from "lucide-react";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import { Avatar, AvatarFallback } from "../ui/avatar";
-import { ADMIN_SYSTEM_ROLES, type AdminSystemRole, type AdminUserDto } from "../../services/adminApi";
-import { formatUserRole } from "../../services/userApi";
+import type { AdminSystemRole, AdminUserDto } from "../../services/adminApi";
 
 interface AdminUserRowProps {
   user: AdminUserDto;
@@ -15,21 +14,13 @@ interface AdminUserRowProps {
   onChangeRole: (user: AdminUserDto, role: AdminSystemRole) => void;
 }
 
-/** Badge background per system role. */
-const ROLE_COLORS: Record<string, string> = {
-  SYS_ADMIN: "bg-[#e63946]",
-  ORG_ADMIN: "bg-[#f48c06]",
-  TEACHER: "bg-[#49bbbd]",
-  STUDENT: "bg-[#545ae8]",
-};
-
 /** Builds up to two initials from a display name. */
 const initialsOf = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]!.toUpperCase()).join("") || "U";
 
 /**
- * One row of the admin user table: identity, role badge + role selector,
- * account status and the lock/unlock action.
+ * One row of the admin user table: identity, workspace badge (Admin / User),
+ * the grant/revoke Admin toggle, account status and the lock/unlock action.
  * @param props - User row, busy/self flags and action callbacks.
  */
 export default function AdminUserRow({ user, isBusy, isSelf, onToggleStatus, onChangeRole }: AdminUserRowProps) {
@@ -52,25 +43,23 @@ export default function AdminUserRow({ user, isBusy, isSelf, onToggleStatus, onC
         <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">{user.email}</p>
       </div>
       <div>
-        <Badge className={`${ROLE_COLORS[user.role] ?? "bg-gray-400"} flex items-center gap-2 w-fit`}>
+        <Badge className={`${isAdminRole ? "bg-[#e63946]" : "bg-[#49bbbd]"} flex items-center gap-2 w-fit`}>
           <RoleIcon className="size-3" />
-          {formatUserRole(user)}
+          {isAdminRole ? "Admin" : "User"}
         </Badge>
       </div>
-      <select
-        value={user.role}
+      <Button
+        variant="outline"
+        size="sm"
         disabled={locked}
-        onChange={(e) => onChangeRole(user, e.target.value as AdminSystemRole)}
-        style={{ height: 40, borderRadius: 8, border: "1px solid #e5e7eb", padding: "0 8px", background: "white" }}
-        title={isSelf ? "You cannot change your own role" : "Change role"}
-        data-testid={`admin-user-role-select-${user.id}`}
+        onClick={() => onChangeRole(user, isAdminRole ? "STUDENT" : "SYS_ADMIN")}
+        className="w-fit"
+        style={isAdminRole ? { color: "#e63946" } : undefined}
+        title={isSelf ? "You cannot change your own admin access" : undefined}
+        data-testid={`admin-user-toggle-admin-btn-${user.id}`}
       >
-        {ADMIN_SYSTEM_ROLES.map((role) => (
-          <option key={role} value={role}>
-            {formatUserRole({ role, isSystemAdmin: false })}
-          </option>
-        ))}
-      </select>
+        {isAdminRole ? "Revoke Admin" : "Make Admin"}
+      </Button>
       <Badge
         variant={isActive ? "default" : "secondary"}
         className={isActive ? "bg-[#49bbbd] w-fit" : "w-fit"}

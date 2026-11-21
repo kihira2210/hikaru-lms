@@ -1,24 +1,17 @@
 /**
- * Client-side role helpers. These only drive UI visibility; the backend
+ * Client-side permission helpers. These only drive UI visibility; the backend
  * enforces the same rules (defense in depth).
+ *
+ * The app has two workspaces: `Admin` (platform administrators only) and `User`
+ * (everyone else). Inside the User workspace, rights are contextual per course
+ * (`myRole`: OWNER / INSTRUCTOR / STUDENT) and per organization (`isOwner`).
  */
 import { tokenStorage } from './httpClient';
-
-/** System roles allowed to attach content to a course (backend uses `TEACHER` for instructors). */
-const COURSE_CONTENT_MANAGER_ROLES = ['TEACHER', 'INSTRUCTOR', 'ORG_ADMIN', 'SYS_ADMIN'];
+import type { CourseRole } from './orgApi';
 
 /**
- * Checks whether a system role may add or manage course content.
- * @param role - System role (e.g. `STUDENT`, `TEACHER`, `ORG_ADMIN`, `SYS_ADMIN`).
- * @returns `true` for instructors and administrators, `false` for learners or unknown roles.
- */
-export function canManageCourseContent(role: string | null | undefined): boolean {
-  return !!role && COURSE_CONTENT_MANAGER_ROLES.includes(role.toUpperCase());
-}
-
-/**
- * Reads the signed-in user's role from the stored session.
- * @returns The system role, or `undefined` when no session is stored.
+ * Reads the signed-in user's system role from the stored session.
+ * @returns The system role (`SYS_ADMIN` when flagged as system admin), or `undefined` without a session.
  */
 export function getCurrentUserRole(): string | undefined {
   const user = tokenStorage.getStoredUser();
@@ -26,16 +19,15 @@ export function getCurrentUserRole(): string | undefined {
 }
 
 /**
- * Checks whether a role uses the staff (management) workspace instead of the learner one.
- * Staff = instructors and administrators; same set as course-content managers.
- * @param role - System role.
+ * Reads the signed-in user's ID from the stored session.
+ * @returns The user ID, or `undefined` without a session.
  */
-export function isStaffRole(role: string | null | undefined): boolean {
-  return canManageCourseContent(role);
+export function getCurrentUserId(): string | undefined {
+  return tokenStorage.getStoredUser()?.id;
 }
 
 /**
- * Checks whether a role may use the platform admin endpoints (`/admin/*`, SYS_ADMIN only on the backend).
+ * Checks whether a role is the platform administrator (the only role using the Admin workspace).
  * @param role - System role.
  */
 export function isPlatformAdmin(role: string | null | undefined): boolean {
@@ -43,10 +35,24 @@ export function isPlatformAdmin(role: string | null | undefined): boolean {
 }
 
 /**
- * Checks whether a role may create organizations from the staff workspace.
- * @param role - System role.
+ * Checks whether a course role may add, edit or delete course content.
+ * @param myRole - Contextual course role returned by the backend.
+ * @returns `true` for course Owners and Co-Instructors.
  */
-export function canCreateOrganization(role: string | null | undefined): boolean {
-  const upper = role?.toUpperCase();
-  return upper === 'SYS_ADMIN' || upper === 'ORG_ADMIN';
+export function canManageCourse(myRole: CourseRole | null | undefined): boolean {
+  return myRole === 'OWNER' || myRole === 'INSTRUCTOR';
 }
+
+/** Human-readable labels of contextual course roles. */
+export const COURSE_ROLE_LABELS: Record<CourseRole, string> = {
+  OWNER: 'Owner',
+  INSTRUCTOR: 'Co-Instructor',
+  STUDENT: 'Student',
+};
+
+/** Pill colors of contextual course roles. */
+export const COURSE_ROLE_COLORS: Record<CourseRole, string> = {
+  OWNER: '#f48c06',
+  INSTRUCTOR: '#545ae8',
+  STUDENT: '#49bbbd',
+};

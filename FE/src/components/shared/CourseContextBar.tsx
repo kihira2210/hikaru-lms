@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { useCourseOptions } from "./useCourseOptions";
 
 interface CourseContextBarProps {
@@ -12,14 +13,28 @@ interface CourseContextBarProps {
 const FONT = "font-['Poppins',sans-serif]";
 
 /**
- * "Target Course (Optional)" selector shown above the QuickCreate workspace.
- * Lists the user's accessible courses and optionally offers a way back to CourseDetail.
+ * "Target Course (Optional)" selector shown above the QuickCreate workspace. Lists only the
+ * courses the user owns or co-teaches; renders nothing (personal content only) when there are
+ * none, and clears a preselected course the user cannot manage so saves never hit a 403.
  * @param props - Selected value, change handler and optional return callback.
  */
 export default function CourseContextBar({ value, onChange, onReturnToCourse }: CourseContextBarProps) {
   const { courses, isLoading, error } = useCourseOptions();
-  // Keep a preselected course visible even if it is missing from the loaded list
-  const isUnknownValue = value !== "" && !isLoading && !courses.some((c) => c.id === value);
+  const isUnmanageableValue = value !== "" && !isLoading && !courses.some((c) => c.id === value);
+
+  // Fall back to personal content when the selected course is not manageable
+  useEffect(() => {
+    if (isUnmanageableValue) onChange("");
+  }, [isUnmanageableValue, onChange]);
+
+  if (!isLoading && !error && courses.length === 0) {
+    // Without manageable courses there is nothing to choose; still offer the way back
+    return onReturnToCourse ? (
+      <div className="mb-12">
+        <ReturnButton onClick={onReturnToCourse} />
+      </div>
+    ) : null;
+  }
 
   return (
     <div
@@ -33,7 +48,7 @@ export default function CourseContextBar({ value, onChange, onReturnToCourse }: 
         </label>
         <select
           id="target-course-select"
-          value={value}
+          value={isUnmanageableValue ? "" : value}
           onChange={(e) => onChange(e.target.value)}
           disabled={isLoading}
           className={`${FONT} w-full px-4 rounded-[12px] border border-gray-200 bg-white text-[16px] text-[#252641]`}
@@ -41,7 +56,6 @@ export default function CourseContextBar({ value, onChange, onReturnToCourse }: 
           data-testid="target-course-select"
         >
           <option value="">{isLoading ? "Loading courses..." : "No course (personal content)"}</option>
-          {isUnknownValue && <option value={value}>Current course</option>}
           {courses.map((course) => (
             <option key={course.id} value={course.id}>
               {course.organizationName ? `${course.title} — ${course.organizationName}` : course.title}
@@ -55,17 +69,22 @@ export default function CourseContextBar({ value, onChange, onReturnToCourse }: 
         )}
       </div>
 
-      {onReturnToCourse && (
-        <button
-          type="button"
-          onClick={onReturnToCourse}
-          style={{ height: "52px" }}
-          className={`${FONT} px-6 rounded-[12px] border border-[#49bbbd] text-[16px] text-[#49bbbd] hover:bg-[#49bbbd] hover:text-white transition-colors`}
-          data-testid="return-to-course-btn"
-        >
-          ← Back to Course
-        </button>
-      )}
+      {onReturnToCourse && <ReturnButton onClick={onReturnToCourse} />}
     </div>
+  );
+}
+
+/** "← Back to Course" button returning to CourseDetail. */
+function ReturnButton({ onClick }: { onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      style={{ height: "52px" }}
+      className={`${FONT} px-6 rounded-[12px] border border-[#49bbbd] text-[16px] text-[#49bbbd] hover:bg-[#49bbbd] hover:text-white transition-colors`}
+      data-testid="return-to-course-btn"
+    >
+      ← Back to Course
+    </button>
   );
 }

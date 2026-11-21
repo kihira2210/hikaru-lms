@@ -7,7 +7,6 @@ import Document from "../create/CreateDocument";
 import Flashcard from "../create/CreateFlashcard";
 import Video from "../create/CreateVideo";
 import CourseContextBar from "../shared/CourseContextBar";
-import { canManageCourseContent, getCurrentUserRole } from "../../services/permissions";
 
 interface UserQuickCreateProps {
   onNavigate: (page: string) => void;
@@ -46,11 +45,10 @@ export default function UserQuickCreate({
     },
   ]);
   const [activeCreator, setActiveCreator] = useState<string | null>(null);
-  // Only instructors/admins may attach content to a course; learners always create personal content
-  const [canAttachToCourse] = useState(() => canManageCourseContent(getCurrentUserRole()));
-  // Course every newly created item is attached to ("" means personal content)
+  // Course every newly created item is attached to ("" means personal content).
+  // CourseContextBar only offers courses the user owns/co-teaches and clears any other value.
   const [targetCourseId, setTargetCourseId] = useState(initialCourseId ?? "");
-  const effectiveCourseId = canAttachToCourse ? targetCourseId || undefined : undefined;
+  const effectiveCourseId = targetCourseId || undefined;
 
   // --- REFS ---
   // Ref to communicate with child components for unsaved data
@@ -165,7 +163,7 @@ export default function UserQuickCreate({
       );
       if (!confirmSignOut) return;
     }
-    onSignOut();
+    onSignOut?.();
   };
 
   // --- HANDLERS: CREATOR SWITCHING ---
@@ -239,14 +237,12 @@ export default function UserQuickCreate({
           </p>
         </div>
 
-        {/* Target course selector (instructors/admins only; it also loads the course options) */}
-        {canAttachToCourse && (
-          <CourseContextBar
-            value={targetCourseId}
-            onChange={setTargetCourseId}
-            onReturnToCourse={onReturnToCourse ? handleReturnToCourse : undefined}
-          />
-        )}
+        {/* Target course selector (hidden when the user manages no course) */}
+        <CourseContextBar
+          value={targetCourseId}
+          onChange={setTargetCourseId}
+          onReturnToCourse={onReturnToCourse ? handleReturnToCourse : undefined}
+        />
 
         {/* Content Type Cards */}
         <div className="grid grid-cols-4 gap-6 mb-12">
