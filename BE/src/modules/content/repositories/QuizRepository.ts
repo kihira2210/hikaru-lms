@@ -92,7 +92,7 @@ export class QuizRepository {
    * @returns Owner and visibility, or null when not found.
    */
   async findQuizOwner(quizId: string) {
-    return await this.db.quiz.findUnique({ where: { id: quizId }, select: { id: true, creatorId: true, isPublic: true } });
+    return await this.db.quiz.findUnique({ where: { id: quizId }, select: { id: true, creatorId: true, courseId: true, isPublic: true } });
   }
 
   /**

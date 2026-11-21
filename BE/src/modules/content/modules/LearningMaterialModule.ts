@@ -5,7 +5,7 @@ import { VideoRepository } from '../repositories/VideoRepository';
 import { QuizRepository } from '../repositories/QuizRepository';
 import { CollectionRepository } from '../repositories/CollectionRepository';
 import { ContentType, DocumentPayload, FlashcardDeckPayload, MaterialUpdatePayload, VideoPayload } from '../content.types';
-import { assertCanView, assertOwnerOrAdmin, requireText, scopeCourseId } from '../content.access';
+import { assertCanManageCourseContent, assertCanModifyContent, assertCanView, requireText } from '../content.access';
 import { HttpError } from '../../../utils/http.util';
 
 /** Accepts youtube.com/watch, youtu.be and youtube.com/embed|shorts links. */
@@ -51,13 +51,14 @@ export class LearningMaterialModule {
   /**
    * Creates a flashcard deck; maps `frontText`/`backText` to Prisma columns.
    * @param userId - Authenticated creator ID.
-   * @param role - System role from the JWT (non-managers cannot attach a course).
-   * @param payload - Deck metadata and cards.
+   * @param role - System role from the JWT.
+   * @param payload - Deck metadata and cards (a `courseId` requires Owner/Co-Instructor rights).
    * @returns The created deck.
    */
   async createFlashcardDeck(userId: string, role: string, payload: FlashcardDeckPayload) {
     assertValidDeck(payload);
-    return await this.flashcardRepository.createDeckWithCards(userId, scopeCourseId(payload, role));
+    await assertCanManageCourseContent(userId, role, payload.courseId);
+    return await this.flashcardRepository.createDeckWithCards(userId, payload);
   }
 
   /**
@@ -75,7 +76,7 @@ export class LearningMaterialModule {
   }
 
   /**
-   * Updates a flashcard deck after verifying owner/admin rights.
+   * Updates a flashcard deck (creator, course Owner/Co-Instructor or system admin).
    * @param deckId - Deck ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
@@ -85,20 +86,20 @@ export class LearningMaterialModule {
   async updateFlashcardDeck(deckId: string, userId: string, role: string, payload: FlashcardDeckPayload) {
     const deck = await this.flashcardRepository.findDeckById(deckId);
     if (!deck) throw HttpError.notFound('Flashcard deck not found.');
-    assertOwnerOrAdmin(deck.creatorId, userId, role);
+    await assertCanModifyContent(deck, userId, role);
     assertValidDeck(payload);
-    return await this.flashcardRepository.updateDeckWithCards(deckId, scopeCourseId(payload, role));
+    await assertCanManageCourseContent(userId, role, payload.courseId);
+    return await this.flashcardRepository.updateDeckWithCards(deckId, payload);
   }
 
   /**
    * Creates a study document and optionally links it to a collection owned by the caller.
    * @param userId - Authenticated creator ID.
-   * @param role - System role from the JWT (non-managers cannot attach a course).
-   * @param rawPayload - Document metadata and content or file URL.
+   * @param role - System role from the JWT.
+   * @param payload - Document metadata and content or file URL (a `courseId` requires Owner/Co-Instructor rights).
    * @returns The created document.
    */
-  async createDocument(userId: string, role: string, rawPayload: DocumentPayload) {
-    const payload = scopeCourseId(rawPayload, role);
+  async createDocument(userId: string, role: string, payload: DocumentPayload) {
     const title = requireText(payload?.title, 'title');
     if (!payload.content?.trim() && !payload.fileUrl?.trim()) {
       throw HttpError.badRequest('Either "content" or "fileUrl" is required.');
@@ -108,6 +109,7 @@ export class LearningMaterialModule {
       if (!collection) throw HttpError.notFound('Collection not found.');
       if (collection.ownerId !== userId) throw HttpError.forbidden('You can only add documents to your own collections.');
     }
+    await assertCanManageCourseContent(userId, role, payload.courseId);
 
     const document = await this.documentRepository.createDocument({
       creatorId: userId,
@@ -125,18 +127,18 @@ export class LearningMaterialModule {
   /**
    * Creates an educational video; maps `youtubeUrl`/`duration` to Prisma columns.
    * @param userId - Authenticated creator ID.
-   * @param role - System role from the JWT (non-managers cannot attach a course).
-   * @param rawPayload - Video metadata.
+   * @param role - System role from the JWT.
+   * @param payload - Video metadata (a `courseId` requires Owner/Co-Instructor rights).
    * @returns The created video.
    */
-  async createVideo(userId: string, role: string, rawPayload: VideoPayload) {
-    const payload = scopeCourseId(rawPayload, role);
+  async createVideo(userId: string, role: string, payload: VideoPayload) {
     const title = requireText(payload?.title, 'title');
     const youtubeUrl = requireText(payload.youtubeUrl, 'youtubeUrl');
     if (!YOUTUBE_URL.test(youtubeUrl)) throw HttpError.badRequest('"youtubeUrl" must be a valid YouTube link.');
     if (payload.duration !== undefined && (!Number.isInteger(payload.duration) || payload.duration < 0)) {
       throw HttpError.badRequest('"duration" must be a non-negative integer (seconds).');
     }
+    await assertCanManageCourseContent(userId, role, payload.courseId);
 
     return await this.videoRepository.createVideo({
       creatorId: userId,
@@ -168,19 +170,19 @@ export class LearningMaterialModule {
   }
 
   /**
-   * Updates a Document or Video after verifying owner/admin rights.
+   * Updates a Document or Video (creator, course Owner/Co-Instructor or system admin).
    * Only whitelisted fields are applied; unknown fields are ignored.
    * @param materialId - Document or Video ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @param rawPayload - Fields to update (courseId is stripped for non-managers).
+   * @param payload - Fields to update (a new `courseId` requires Owner/Co-Instructor rights on that course).
    * @returns The updated material.
    */
-  async updateMaterial(materialId: string, userId: string, role: string, rawPayload: MaterialUpdatePayload) {
-    const payload = scopeCourseId(rawPayload, role);
+  async updateMaterial(materialId: string, userId: string, role: string, payload: MaterialUpdatePayload) {
     const material = await this.getMaterialById(materialId, userId, role);
-    assertOwnerOrAdmin(material.creatorId, userId, role);
+    await assertCanModifyContent(material, userId, role);
     if (payload?.title !== undefined) requireText(payload.title, 'title');
+    await assertCanManageCourseContent(userId, role, payload?.courseId);
 
     const common = {
       ...(payload.title !== undefined && { title: payload.title.trim() }),
@@ -219,7 +221,7 @@ export class LearningMaterialModule {
   async deleteContent(contentId: string, userId: string, role: string): Promise<{ id: string; type: ContentType }> {
     const target = await this.resolveContent(contentId);
     if (!target) throw HttpError.notFound('Content not found.');
-    assertOwnerOrAdmin(target.creatorId, userId, role);
+    await assertCanModifyContent(target, userId, role);
 
     await target.remove();
     await this.collectionRepository.removeItemsByResource(contentId);
@@ -229,17 +231,17 @@ export class LearningMaterialModule {
   /**
    * Locates a content item across all content tables.
    * @param contentId - Content ID.
-   * @returns Its type, owner and a delete callback, or null when not found.
+   * @returns Its type, creator, course binding and a delete callback, or null when not found.
    */
   private async resolveContent(contentId: string) {
     const quiz = await this.quizRepository.findQuizOwner(contentId);
-    if (quiz) return { type: 'QUIZ' as const, creatorId: quiz.creatorId, remove: () => this.quizRepository.deleteQuiz(contentId) };
+    if (quiz) return { type: 'QUIZ' as const, creatorId: quiz.creatorId, courseId: quiz.courseId, remove: () => this.quizRepository.deleteQuiz(contentId) };
     const deck = await this.flashcardRepository.findDeckById(contentId);
-    if (deck) return { type: 'FLASHCARD' as const, creatorId: deck.creatorId, remove: () => this.flashcardRepository.deleteDeck(contentId) };
+    if (deck) return { type: 'FLASHCARD' as const, creatorId: deck.creatorId, courseId: deck.courseId, remove: () => this.flashcardRepository.deleteDeck(contentId) };
     const doc = await this.documentRepository.findDocumentById(contentId);
-    if (doc) return { type: 'DOCUMENT' as const, creatorId: doc.creatorId, remove: () => this.documentRepository.deleteDocument(contentId) };
+    if (doc) return { type: 'DOCUMENT' as const, creatorId: doc.creatorId, courseId: doc.courseId, remove: () => this.documentRepository.deleteDocument(contentId) };
     const video = await this.videoRepository.findVideoById(contentId);
-    if (video) return { type: 'VIDEO' as const, creatorId: video.creatorId, remove: () => this.videoRepository.deleteVideo(contentId) };
+    if (video) return { type: 'VIDEO' as const, creatorId: video.creatorId, courseId: video.courseId, remove: () => this.videoRepository.deleteVideo(contentId) };
     return null;
   }
 }

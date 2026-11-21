@@ -1,7 +1,14 @@
 import { QuizRepository } from '../repositories/QuizRepository';
 import { SubmissionRepository } from '../repositories/SubmissionRepository';
 import { AttemptAnswer, QuizPayload } from '../content.types';
-import { assertCanView, assertOwnerOrAdmin, isContentCreator, isOwnerOrAdmin, scopeCourseId } from '../content.access';
+import {
+  assertCanManageCourseContent,
+  assertCanModifyContent,
+  assertCanView,
+  canModifyContent,
+  isContentCreator,
+  isOwnerOrAdmin,
+} from '../content.access';
 import { HttpError, paginated } from '../../../utils/http.util';
 import { buildQuizSnapshot } from '../quiz.snapshot';
 
@@ -42,7 +49,7 @@ export class QuizModule {
   ) {}
 
   /**
-   * Creates a quiz after verifying the caller has a content-creator role.
+   * Creates a quiz after verifying the caller's role and, for course quizzes, Owner/Co-Instructor rights.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
    * @param payload - Quiz metadata and nested questions.
@@ -51,12 +58,13 @@ export class QuizModule {
   async createQuiz(userId: string, role: string, payload: QuizPayload) {
     if (!isContentCreator(role)) throw HttpError.forbidden('Your role is not allowed to create quizzes.');
     assertValidQuizPayload(payload);
-    return await this.quizRepository.createQuizWithQuestions(userId, scopeCourseId(payload, role));
+    await assertCanManageCourseContent(userId, role, payload.courseId);
+    return await this.quizRepository.createQuizWithQuestions(userId, payload);
   }
 
   /**
    * Returns a quiz; answer keys, explanations and evidence quotes are hidden
-   * unless the caller owns the quiz or is a system admin.
+   * unless the caller may modify it (creator, course Owner/Co-Instructor or system admin).
    * @param quizId - Quiz ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
@@ -66,7 +74,7 @@ export class QuizModule {
     const quiz = await this.quizRepository.findQuizById(quizId);
     if (!quiz) throw HttpError.notFound('Quiz not found.');
     assertCanView(quiz, userId, role);
-    if (isOwnerOrAdmin(quiz.creatorId, userId, role)) return quiz;
+    if (await canModifyContent(quiz, userId, role)) return quiz;
 
     return {
       ...quiz,
@@ -78,7 +86,7 @@ export class QuizModule {
   }
 
   /**
-   * Updates a quiz after verifying the caller is the owner or an admin.
+   * Updates a quiz; allowed for its creator, the course Owner/Co-Instructor or a system admin.
    * @param quizId - Quiz ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
@@ -88,9 +96,10 @@ export class QuizModule {
   async updateQuiz(quizId: string, userId: string, role: string, payload: QuizPayload) {
     const owner = await this.quizRepository.findQuizOwner(quizId);
     if (!owner) throw HttpError.notFound('Quiz not found.');
-    assertOwnerOrAdmin(owner.creatorId, userId, role);
+    await assertCanModifyContent(owner, userId, role);
     assertValidQuizPayload(payload);
-    return await this.quizRepository.updateQuizWithQuestions(quizId, scopeCourseId(payload, role));
+    await assertCanManageCourseContent(userId, role, payload.courseId);
+    return await this.quizRepository.updateQuizWithQuestions(quizId, payload);
   }
 
   /**
