@@ -2,10 +2,13 @@
   "name": "be",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "dist/src/server.js",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "start": "tsx src/server.ts",
+    "build": "npx prisma generate && tsc",
+    "start": "node dist/src/server.js",
+    "typecheck": "tsc --noEmit",
+    "db:push": "prisma db push",
     "seed": "tsx prisma/seed.ts"
   },
   "keywords": [],
@@ -33,5 +36,8 @@
     "prisma": "^6.19.3",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

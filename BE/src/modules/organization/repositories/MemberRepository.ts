@@ -66,13 +66,22 @@ export class MemberRepository {
 
   /**
    * Lists all members of a course with their public profile fields.
+   * Defensively deduplicates by `userId` (keeping the earliest enrollment) so legacy
+   * duplicate membership rows never surface twice in the UI.
    * @param courseId - Course ID.
+   * @returns One membership row per user, ordered by enrollment date.
    */
   async listCourseMembers(courseId: string) {
-    return prisma.member.findMany({
+    const rows = await prisma.member.findMany({
       where: { courseId },
       include: { user: { select: { id: true, fullName: true, email: true, avatarUrl: true } } },
       orderBy: { enrollAt: 'asc' },
+    });
+    const seenUserIds = new Set<string>();
+    return rows.filter((row) => {
+      if (seenUserIds.has(row.userId)) return false;
+      seenUserIds.add(row.userId);
+      return true;
     });
   }
 }

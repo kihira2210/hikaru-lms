@@ -1,179 +1,183 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
+import {
+  DEMO_COURSE,
+  DEMO_DECK,
+  DEMO_DOCUMENT,
+  DEMO_ORGANIZATION,
+  DEMO_PASSWORD,
+  DEMO_QUIZ,
+  DEMO_USERS,
+} from './seed.data';
 
 const prisma = new PrismaClient();
 
+type DemoUser = (typeof DEMO_USERS)[keyof typeof DEMO_USERS];
+
 /**
- * Seeds initial Hikaru LMS database with sample users, organizations, courses, and materials
- * matching the UI screens in the thesis report (Tech Academy, JavaScript Mastery, Lina).
+ * Returns a username that is not taken by another account (appends a numeric suffix if needed).
+ * @param base - Preferred username.
  */
-async function main() {
-  console.log('Start seeding Hikaru LMS database...');
+async function resolveFreeUsername(base: string): Promise<string> {
+  for (let i = 0; ; i++) {
+    const candidate = i === 0 ? base : `${base}${i}`;
+    const taken = await prisma.user.findUnique({ where: { username: candidate }, select: { id: true } });
+    if (!taken) return candidate;
+  }
+}
 
-  const passwordHash = await bcrypt.hash('123456', 10);
+/**
+ * Creates or refreshes a demo account keyed by email (password, role and quota are reset on every run).
+ * @param user - Demo account definition.
+ * @param passwordHash - Pre-computed bcrypt hash of the demo password.
+ */
+async function upsertUser(user: DemoUser, passwordHash: string) {
+  const profile = { fullName: user.fullName, role: user.role, isSystemAdmin: user.isSystemAdmin, status: 'ACTIVE', passwordHash };
+  const existing = await prisma.user.findUnique({ where: { email: user.email } });
+  const saved = existing
+    ? await prisma.user.update({ where: { id: existing.id }, data: profile })
+    : await prisma.user.create({ data: { ...profile, email: user.email, username: await resolveFreeUsername(user.username) } });
 
-  // 1. Create System Admin, Organization Admin (Teacher), and Student (Lina)
-  const sysAdmin = await prisma.user.upsert({
-    where: { username: 'sysadmin' },
-    update: {},
-    create: {
-      username: 'sysadmin',
-      email: 'admin@hikaru.edu.vn',
-      passwordHash,
-      fullName: 'System Administrator',
-      role: 'SYS_ADMIN',
-      isSystemAdmin: true,
-    },
+  await prisma.userQuota.upsert({
+    where: { userId: saved.id },
+    update: { ...user.quota, isBlocked: false },
+    create: { userId: saved.id, ...user.quota },
   });
+  return saved;
+}
 
-  const teacher = await prisma.user.upsert({
-    where: { username: 'teacher' },
-    update: {},
-    create: {
-      username: 'teacher',
-      email: 'teacher@hikaru.edu.vn',
-      passwordHash,
-      fullName: 'John Doe',
-      role: 'ORG_ADMIN',
-      quota: {
-        create: { dailyRequestLimit: 100, monthlyTokenLimit: 1000000 },
-      },
-    },
+/**
+ * Ensures exactly one membership row exists for (user, org, course) and removes legacy duplicates.
+ * @param data - Membership key and role.
+ */
+async function ensureSingleMembership(data: { userId: string; orgId: string; courseId: string | null; role: string }) {
+  const rows = await prisma.member.findMany({
+    where: { userId: data.userId, orgId: data.orgId, courseId: data.courseId },
+    orderBy: { enrollAt: 'asc' },
   });
+  if (rows.length > 1) {
+    await prisma.member.deleteMany({ where: { id: { in: rows.slice(1).map((r) => r.id) } } });
+  }
+  if (rows[0]) {
+    return prisma.member.update({ where: { id: rows[0].id }, data: { role: data.role, status: 'ACTIVE' } });
+  }
+  return prisma.member.create({ data: { ...data, status: 'ACTIVE' } });
+}
 
-  const student = await prisma.user.upsert({
-    where: { username: 'lina' },
-    update: {},
-    create: {
-      username: 'lina',
-      email: 'student@example.com',
-      passwordHash,
-      fullName: 'Lina Nguyen',
-      bio: 'Aspiring developer learning web technologies',
-      role: 'STUDENT',
-      quota: {
-        create: { dailyRequestLimit: 50, monthlyTokenLimit: 500000 },
-      },
-    },
+/**
+ * Creates or refreshes the RAG study document of the demo course (keyed by course + title).
+ * @param courseId - Demo course ID.
+ * @param creatorId - Lecturer ID.
+ */
+async function upsertDocument(courseId: string, creatorId: string) {
+  const data = { ...DEMO_DOCUMENT, creatorId, isPublic: true, orderIndex: 0, fileSizeBytes: BigInt(DEMO_DOCUMENT.extractedText.length) };
+  const existing = await prisma.document.findFirst({ where: { courseId, title: DEMO_DOCUMENT.title } });
+  return existing
+    ? prisma.document.update({ where: { id: existing.id }, data })
+    : prisma.document.create({ data: { ...data, courseId } });
+}
+
+/**
+ * Creates or refreshes the testing flashcard deck (cards are replaced to keep content in sync).
+ * @param courseId - Demo course ID.
+ * @param creatorId - Lecturer ID.
+ */
+async function upsertDeck(courseId: string, creatorId: string) {
+  const { cards, ...meta } = DEMO_DECK;
+  const cardRows = cards.map((c, i) => ({ frontContent: c.front, backContent: c.back, orderIndex: i + 1 }));
+  const existing = await prisma.flashcardDeck.findFirst({ where: { courseId, title: DEMO_DECK.title } });
+  if (!existing) {
+    return prisma.flashcardDeck.create({
+      data: { ...meta, courseId, creatorId, isPublic: true, orderIndex: 1, cards: { create: cardRows } },
+    });
+  }
+  await prisma.flashcard.deleteMany({ where: { deckId: existing.id } });
+  return prisma.flashcardDeck.update({
+    where: { id: existing.id },
+    data: { ...meta, creatorId, cards: { create: cardRows } },
   });
+}
 
-  // 2. Create Organization "Tech Academy" (matching Fig. 27 & Fig. 32 in Thesis)
-  const techAcademy = await prisma.organization.upsert({
-    where: { slug: 'tech-academy' },
-    update: {},
-    create: {
-      name: 'Tech Academy',
-      slug: 'tech-academy',
-      description: 'Premier technology education institution',
-      ownerId: teacher.id,
-      isVerified: true,
-      status: 'ACTIVE',
-    },
-  });
-
-  // 3. Create Course "JavaScript Mastery" (matching Fig. 32, 33, 34, 35)
-  const jsCourse = await prisma.course.upsert({
-    where: { inviteCode: 'JS2026' },
-    update: {},
-    create: {
-      organizationId: techAcademy.id,
-      createdBy: teacher.id,
-      title: 'JavaScript Mastery',
-      description: 'From fundamentals to advanced concepts: become a JavaScript pro',
-      category: 'Programming',
-      inviteCode: 'JS2026',
-      status: 'PUBLISHED',
-    },
-  });
-
-  // 4. Create Memberships
-  await prisma.member.createMany({
-    data: [
-      { userId: teacher.id, orgId: techAcademy.id, courseId: jsCourse.id, role: 'TEACHER', status: 'ACTIVE' },
-      { userId: student.id, orgId: techAcademy.id, courseId: jsCourse.id, role: 'STUDENT', status: 'ACTIVE' },
-    ],
-  });
-
-  // 5. Create Sample Study Document & Flashcard Deck (for Related Study Material in Fig. 34)
-  const doc = await prisma.document.create({
+/**
+ * Creates the demo quiz once. An existing quiz is left untouched so recorded attempts stay valid.
+ * @param courseId - Demo course ID.
+ * @param creatorId - Lecturer ID.
+ */
+async function ensureQuiz(courseId: string, creatorId: string) {
+  const existing = await prisma.quiz.findFirst({ where: { courseId, title: DEMO_QUIZ.title } });
+  if (existing) return existing;
+  return prisma.quiz.create({
     data: {
-      courseId: jsCourse.id,
-      creatorId: teacher.id,
-      title: 'Variable Declaration Guide (PDF)',
-      description: 'A comprehensive guide to var, let, and const in ES6+',
-      fileUrl: '/files/variable-declaration-guide.pdf',
-      fileType: 'PDF',
-      extractedText:
-        'In JavaScript, users can declare a variable using 3 keywords: var, let, and const. The var statement declares a function-scoped or globally-scoped variable. The let statement declares a block-scoped local variable. The const declaration creates a read-only reference to a value; the variable identifier cannot be reassigned.',
-      isPublic: true,
-    },
-  });
-
-  await prisma.flashcardDeck.create({
-    data: {
-      courseId: jsCourse.id,
-      creatorId: teacher.id,
-      title: 'Core JavaScript Concepts',
-      description: 'Essential flashcards for variable scope and hoisting',
-      topicTag: 'JavaScript',
-      isPublic: true,
-      cards: {
-        create: [
-          {
-            frontContent: 'Hoisting',
-            backContent: 'JavaScript mechanism where variables and function declarations are moved to the top of their scope before code execution.',
-            orderIndex: 1,
-          },
-          {
-            frontContent: 'const vs let',
-            backContent: 'Both are block-scoped, but const cannot be reassigned after initialization.',
-            orderIndex: 2,
-          },
-        ],
-      },
-    },
-  });
-
-  // 6. Create Sample Quiz "JavaScript Mastery Final Quiz" (matching Fig. 34)
-  await prisma.quiz.create({
-    data: {
-      courseId: jsCourse.id,
-      creatorId: teacher.id,
-      title: 'JavaScript Mastery Final Quiz',
-      description: 'Test your knowledge on JavaScript fundamentals',
-      subject: 'Computer Science',
+      courseId,
+      creatorId,
+      title: DEMO_QUIZ.title,
+      description: DEMO_QUIZ.description,
+      subject: DEMO_QUIZ.subject,
       gradeLevel: 'University',
-      timeLimitMinutes: 15,
+      timeLimitMinutes: 10,
       passingScore: 70,
       isPublic: true,
+      isPublished: true,
       questions: {
-        create: [
-          {
-            content: 'Which keyword is used to declare a variable that cannot be reassigned in JavaScript?',
-            difficulty: 'EASY',
-            explanation: 'The const declaration creates a read-only reference to a value, meaning the identifier cannot be reassigned.',
-            evidenceQuote: 'The const declaration creates a read-only reference to a value; the variable identifier cannot be reassigned.',
-            orderIndex: 1,
-            options: {
-              create: [
-                { content: 'var', isAnswer: false, orderIndex: 0 },
-                { content: 'let', isAnswer: false, orderIndex: 1 },
-                { content: 'const', isAnswer: true, orderIndex: 2 },
-                { content: 'define', isAnswer: false, orderIndex: 3 },
-              ],
-            },
-          },
-        ],
+        create: DEMO_QUIZ.questions.map((q, qi) => ({
+          content: q.content,
+          difficulty: q.difficulty,
+          explanation: q.explanation,
+          evidenceQuote: q.evidenceQuote,
+          orderIndex: qi + 1,
+          options: { create: q.options.map((o, oi) => ({ ...o, orderIndex: oi })) },
+        })),
       },
     },
   });
+}
 
-  console.log('Seed completed successfully! Sample accounts (password: 123456): sysadmin, teacher, lina');
+/**
+ * Idempotent demo seed for the thesis defense: safe to re-run without creating duplicates.
+ */
+async function main() {
+  console.log('[Seed] Seeding Hikaru LMS demo data...');
+  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+
+  const admin = await upsertUser(DEMO_USERS.admin, passwordHash);
+  const lecturer = await upsertUser(DEMO_USERS.lecturer, passwordHash);
+  const student = await upsertUser(DEMO_USERS.student, passwordHash);
+
+  const { slug, ...orgProfile } = DEMO_ORGANIZATION;
+  const org = await prisma.organization.upsert({
+    where: { slug },
+    update: { ...orgProfile, ownerId: lecturer.id, status: 'ACTIVE', isVerified: true },
+    create: { ...orgProfile, slug, ownerId: lecturer.id, status: 'ACTIVE', isVerified: true },
+  });
+
+  const { inviteCode, ...courseProfile } = DEMO_COURSE;
+  const course = await prisma.course.upsert({
+    where: { inviteCode },
+    update: { ...courseProfile, organizationId: org.id, createdBy: lecturer.id, status: 'PUBLISHED' },
+    create: { ...courseProfile, inviteCode, organizationId: org.id, createdBy: lecturer.id, status: 'PUBLISHED' },
+  });
+
+  // Org-level owner row (mirrors OrganizationRepository.createOrganizationWithOwner) + course enrollment
+  await ensureSingleMembership({ userId: lecturer.id, orgId: org.id, courseId: null, role: 'ORG_ADMIN' });
+  await ensureSingleMembership({ userId: student.id, orgId: org.id, courseId: course.id, role: 'STUDENT' });
+
+  const document = await upsertDocument(course.id, lecturer.id);
+  const deck = await upsertDeck(course.id, lecturer.id);
+  const quiz = await ensureQuiz(course.id, lecturer.id);
+
+  console.log('[Seed] Done.');
+  console.table([
+    { account: admin.email, role: 'SYS_ADMIN' },
+    { account: lecturer.email, role: 'Owner of org & course' },
+    { account: student.email, role: 'STUDENT in course' },
+  ]);
+  console.log(`[Seed] Password: ${DEMO_PASSWORD} | Course "${course.title}" (invite code ${inviteCode})`);
+  console.log(`[Seed] Materials: document=${document.id}, deck=${deck.id}, quiz=${quiz.id}`);
 }
 
 main()
   .catch((e) => {
-    console.error(e);
+    console.error('[Seed] Failed:', e);
     process.exit(1);
   })
   .finally(async () => {

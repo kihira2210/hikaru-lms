@@ -5,8 +5,15 @@
  */
 
 const metaEnv = (import.meta as unknown as { env?: Record<string, string> }).env;
-const API_BASE_URL =
-  metaEnv?.VITE_API_BASE_URL || 'http://localhost:5000/api/v1';
+/**
+ * API base URL resolved at build time from `VITE_API_URL` (e.g. the Render backend URL on Vercel).
+ * `VITE_API_BASE_URL` is kept as a legacy alias; trailing slashes are stripped.
+ */
+export const API_BASE_URL = (
+  metaEnv?.VITE_API_URL ||
+  metaEnv?.VITE_API_BASE_URL ||
+  'http://localhost:5000/api/v1'
+).replace(/\/+$/, '');
 
 const ACCESS_TOKEN_KEY = 'hikaru_access_token';
 const REFRESH_TOKEN_KEY = 'hikaru_refresh_token';
