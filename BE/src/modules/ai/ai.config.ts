@@ -24,3 +24,6 @@ export const GENERATION_CONFIG: GeminiGenerationConfig = {
   responseMimeType: 'application/json',
   maxOutputTokens: 2048,
 };
+
+/** Minimum remaining budget required to start another LLM tier; below it Tier 3 is served directly. */
+export const MIN_LLM_CALL_MS = 3_000;

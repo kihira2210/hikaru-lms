@@ -1,21 +1,96 @@
 import { AttemptAnalysisResult, GeneratedQuestion, KnowledgeGap, RecommendedMaterial } from '../ai.types';
 import { QuizRepository } from '../../content/repositories/QuizRepository';
+import { QuizSnapshot } from '../../content/quiz.snapshot';
 
 /** Number of practice questions returned for every analysis. */
 export const PRACTICE_QUESTION_COUNT = 3;
 
 type QuizRecord = NonNullable<Awaited<ReturnType<QuizRepository['findQuizById']>>>;
-export type QuizQuestion = QuizRecord['questions'][number];
+
+/** Option shape used by the advisor, independent of whether it came from a snapshot or the live quiz. */
+export interface AnalysisOption {
+  id: string;
+  content: string;
+  isAnswer: boolean;
+}
+
+/** Question shape used by the advisor. */
+export interface AnalysisQuestion {
+  id: string;
+  content: string;
+  explanation: string | null;
+  evidenceQuote: string | null;
+  options: AnalysisOption[];
+}
+
+/** Quiz content analyzed by the advisor. */
+export interface AnalysisQuiz {
+  title: string;
+  questions: AnalysisQuestion[];
+}
 
 /** Real data loaded from the database for one attempt analysis. */
 export interface AttemptContext {
-  quiz: QuizRecord;
-  wrongQuestions: QuizQuestion[];
+  quiz: AnalysisQuiz;
+  wrongQuestions: AnalysisQuestion[];
   mistakesText: string;
   /** Course materials offered to the LLM; already enriched with kind and title. */
   materials: RecommendedMaterial[];
   /** Raw Attempt.aiAnalysisJson value, used as the analysis cache. */
   cachedAnalysisJson: string | null;
+}
+
+/**
+ * Maps the immutable snapshot frozen at submission time onto the advisor's quiz shape.
+ * @param snapshot - Parsed Attempt.snapshotData.
+ * @returns The quiz exactly as the learner saw it.
+ */
+export function quizFromSnapshot(snapshot: QuizSnapshot): AnalysisQuiz {
+  return {
+    title: snapshot.title,
+    questions: snapshot.questions.map(q => ({
+      id: q.id,
+      content: q.text,
+      explanation: q.explanation ?? null,
+      evidenceQuote: q.evidenceQuote ?? null,
+      options: q.options.map(o => ({ id: o.id, content: o.text, isAnswer: o.isCorrect })),
+    })),
+  };
+}
+
+/**
+ * Maps a live quiz record (legacy attempts without a snapshot) onto the advisor's quiz shape.
+ * @param quiz - Quiz loaded through QuizRepository.findQuizById.
+ * @returns The current quiz content.
+ */
+export function quizFromRecord(quiz: QuizRecord): AnalysisQuiz {
+  return {
+    title: quiz.title,
+    questions: quiz.questions.map(q => ({
+      id: q.id,
+      content: q.content,
+      explanation: q.explanation ?? null,
+      evidenceQuote: q.evidenceQuote ?? null,
+      options: q.options.map(o => ({ id: o.id, content: o.content, isAnswer: o.isAnswer })),
+    })),
+  };
+}
+
+/**
+ * Builds the mistakes text sent to the LLM and used as the grounding source of practice questions.
+ * @param wrongQuestions - Incorrectly answered questions.
+ * @param selectedById - Selected option ID per question ID.
+ * @returns One block per mistake: question, chosen option, correct option and reference quote.
+ */
+export function buildMistakesText(wrongQuestions: AnalysisQuestion[], selectedById: Map<string, string | null>): string {
+  return wrongQuestions
+    .map((q, i) => {
+      const chosen = q.options.find(o => o.id === selectedById.get(q.id))?.content ?? '(no answer)';
+      const correct = q.options.filter(o => o.isAnswer).map(o => o.content).join('; ');
+      const reference = q.evidenceQuote ?? q.explanation ?? '';
+      return `${i + 1}. Question: ${q.content}\nStudent answer: ${chosen}\nCorrect answer: ${correct}\nReference: ${reference}`;
+    })
+    .join('\n\n');
 }
 
 /**

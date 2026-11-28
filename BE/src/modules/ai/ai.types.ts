@@ -53,6 +53,10 @@ export interface GenerationBatch {
   chunk: TextChunk;
   questionCount: number;
   difficulty: BloomLevel;
+  /** 1-based position of this batch among the batches sharing the same chunk. */
+  subBatchIndex: number;
+  /** Number of batches sharing the same chunk (1 when the chunk is not split). */
+  subBatchTotal: number;
 }
 
 /** A single AI-generated multiple-choice question (strict JSON schema). */
@@ -73,6 +77,8 @@ export interface BatchResult {
   latencyMs: number;
   inputTokenCount: number;
   outputTokenCount: number;
+  /** Candidate questions dropped by post-generation validation in the accepted tier. */
+  rejectedCount: number;
 }
 
 /** Aggregated response returned to the client for quiz generation. */
@@ -80,7 +86,12 @@ export interface QuizGenerationResult {
   questions: GeneratedQuestion[];
   requestedCount: number;
   generatedCount: number;
+  /** True when at least one batch was served by Tier 2 (LLM_RETRY) or Tier 3 (FALLBACK_CACHE). */
   usedFallback: boolean;
+  /** Candidates dropped across all batches: schema/grounding rejections plus duplicates. */
+  rejectedCount: number;
+  /** Subset of rejectedCount removed as exact or near-duplicate questions. */
+  duplicateCount: number;
   latencyMs: number;
 }
 

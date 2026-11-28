@@ -8,6 +8,7 @@
     "build": "npx prisma generate && tsc",
     "start": "node dist/src/server.js",
     "typecheck": "tsc --noEmit",
+    "test": "tsx --test \"tests/**/*.test.ts\"",
     "db:push": "prisma db push",
     "seed": "tsx prisma/seed.ts"
   },

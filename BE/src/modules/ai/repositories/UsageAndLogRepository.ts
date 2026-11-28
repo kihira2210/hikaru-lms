@@ -17,7 +17,7 @@ export class UsageAndLogRepository {
    * @returns The quota record, or null if none exists yet.
    */
   async findQuotaByUserId(userId: string) {
-    throw new Error('not implemented');
+    return await this.db.userQuota.findUnique({ where: { userId } });
   }
 
   /**
@@ -26,7 +26,8 @@ export class UsageAndLogRepository {
    * @returns The created quota record.
    */
   async createDefaultQuota(userId: string) {
-    throw new Error('not implemented');
+    // Upsert keeps concurrent first requests from violating the unique userId constraint
+    return await this.db.userQuota.upsert({ where: { userId }, create: { userId }, update: {} });
   }
 
   /**
@@ -36,7 +37,13 @@ export class UsageAndLogRepository {
    * @returns The updated quota record.
    */
   async incrementUsage(userId: string, tokensUsed: number) {
-    throw new Error('not implemented');
+    return await this.db.userQuota.update({
+      where: { userId },
+      data: {
+        requestsUsedToday: { increment: 1 },
+        tokensUsedThisMonth: { increment: Math.max(0, Math.round(tokensUsed)) },
+      },
+    });
   }
 
   /**
@@ -46,7 +53,14 @@ export class UsageAndLogRepository {
    * @returns The updated quota record.
    */
   async resetCounters(userId: string, resetMonthlyTokens: boolean) {
-    throw new Error('not implemented');
+    return await this.db.userQuota.update({
+      where: { userId },
+      data: {
+        requestsUsedToday: 0,
+        ...(resetMonthlyTokens ? { tokensUsedThisMonth: 0 } : {}),
+        lastResetDate: new Date(),
+      },
+    });
   }
 
   /**

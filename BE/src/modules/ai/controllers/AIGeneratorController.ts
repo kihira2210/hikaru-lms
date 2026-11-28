@@ -2,6 +2,7 @@ import { Response } from 'express';
 import { ContentGeneratorModule } from '../modules/ContentGeneratorModule';
 import { AttemptAnalysisModule } from '../modules/AttemptAnalysisModule';
 import { AuthenticatedRequest } from '../../../middlewares/auth.middleware';
+import { HttpError } from '../../../utils/http.util';
 
 /** Message thrown by AttemptAnalysisModule when the attempt is missing or owned by another user. */
 const ATTEMPT_ACCESS_ERROR = 'Attempt not found or access denied';
@@ -28,9 +29,10 @@ export class AIGeneratorController {
 
       res.status(200).json({ success: true, data: result });
     } catch (error: any) {
-      // 2. Catch timeout errors to return 408 gracefully (preventing 504)
-      const statusCode = error.message.includes('Timeout') ? 408 : 400;
-      res.status(statusCode).json({ success: false, message: error.message, data: null });
+      // 2. 403 blocked / 429 quota from HttpError; timeouts map to 408 (preventing 504); other errors to 400
+      const message: string = error?.message ?? 'Quiz generation failed.';
+      const statusCode = error instanceof HttpError ? error.statusCode : message.includes('Timeout') ? 408 : 400;
+      res.status(statusCode).json({ success: false, message, data: null });
     }
   };
 
@@ -38,8 +40,18 @@ export class AIGeneratorController {
    * POST /api/v1/ai/distractor
    * Generates plausible distractors for a given question.
    */
-  generateDistractors = async (_req: AuthenticatedRequest, _res: Response): Promise<void> => {
-    throw new Error('not implemented');
+  generateDistractors = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      // Accept both `{ payload: {...} }` (as quiz-gen) and a flat body
+      const payload = req.body?.payload ?? req.body ?? {};
+      const result = await this.contentGeneratorModule.generateDistractors(req.user!.userId, payload);
+      res.status(200).json({ success: true, data: result });
+    } catch (error: any) {
+      const message: string = error?.message ?? 'Distractor generation failed.';
+      // 400 validation, 403 blocked, 429 quota; 408 on LLM timeout; 502 on other upstream AI failures
+      const statusCode = error instanceof HttpError ? error.statusCode : message.includes('Timeout') ? 408 : 502;
+      res.status(statusCode).json({ success: false, message, data: null });
+    }
   };
 
   /**

@@ -95,3 +95,23 @@ export function buildQuizSnapshot(quiz: SnapshotSourceQuiz): QuizSnapshot {
     })),
   };
 }
+
+/**
+ * Safely reads a persisted `Attempt.snapshotData` value back into a typed snapshot.
+ * Legacy attempts (no snapshot) or payloads of an unknown shape yield null so callers
+ * can fall back to the live quiz.
+ * @param value - Raw JSON column value.
+ * @returns The snapshot, or null when absent or malformed.
+ */
+export function parseQuizSnapshot(value: unknown): QuizSnapshot | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const snapshot = value as Partial<QuizSnapshot>;
+  if (typeof snapshot.version !== 'number' || typeof snapshot.title !== 'string' || !Array.isArray(snapshot.questions)) {
+    return null;
+  }
+  const questionsValid = snapshot.questions.every(q =>
+    q && typeof q.id === 'string' && typeof q.text === 'string' && Array.isArray(q.options)
+      && q.options.every(o => o && typeof o.id === 'string' && typeof o.text === 'string' && typeof o.isCorrect === 'boolean'),
+  );
+  return questionsValid ? (snapshot as QuizSnapshot) : null;
+}

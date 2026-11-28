@@ -85,7 +85,7 @@ export class SubmissionRepository {
     return await this.db.attempt.findUnique({
       where: { id: attemptId },
       include: {
-        quiz: { select: { id: true, title: true, passingScore: true } },
+        quiz: { select: { id: true, title: true, passingScore: true, courseId: true } },
         results: {
           orderBy: { questionOrder: 'asc' },
           include: { question: { include: { options: { orderBy: { orderIndex: 'asc' } } } } },

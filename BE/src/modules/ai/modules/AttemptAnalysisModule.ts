@@ -7,12 +7,10 @@ import { SubmissionRepository } from '../../content/repositories/SubmissionRepos
 import { QuizRepository } from '../../content/repositories/QuizRepository';
 import { DocumentRepository } from '../../content/repositories/DocumentRepository';
 import { FlashcardRepository } from '../../content/repositories/FlashcardRepository';
+import { parseQuizSnapshot } from '../../content/quiz.snapshot';
 import {
-  AttemptContext,
-  PRACTICE_QUESTION_COUNT,
-  buildAttemptFallback,
-  buildAttemptPrompt,
-  parseCachedAnalysis,
+  AttemptContext, PRACTICE_QUESTION_COUNT, buildAttemptFallback, buildAttemptPrompt,
+  buildMistakesText, parseCachedAnalysis, quizFromRecord, quizFromSnapshot,
 } from './attemptAnalysis.helpers';
 
 /** Token usage and latency of the Gemini call; latency is absent when no response arrived. */
@@ -125,7 +123,8 @@ export class AttemptAnalysisModule {
   }
 
   /**
-   * Loads the attempt, its quiz, the incorrectly answered questions, the course materials and the cache.
+   * Loads the attempt, its quiz content (snapshot first, live quiz for legacy attempts),
+   * the incorrectly answered questions, the course materials and the cache.
    * @param userId - Authenticated learner ID (attempt owner).
    * @param attemptId - Attempt ID.
    * @returns The analysis context, or null when the attempt is missing or owned by another user.
@@ -133,27 +132,24 @@ export class AttemptAnalysisModule {
   private async loadAttemptContext(userId: string, attemptId: string): Promise<AttemptContext | null> {
     const attempt = await this.submissionRepository.findAttemptById(attemptId);
     if (!attempt || attempt.userId !== userId) return null;
-    const quiz = await this.quizRepository.findQuizById(attempt.quizId);
-    if (!quiz) return null;
+
+    // Prefer the immutable snapshot frozen at submission; only legacy attempts read the live quiz
+    const snapshot = parseQuizSnapshot(attempt.snapshotData);
+    const record = snapshot ? null : await this.quizRepository.findQuizById(attempt.quizId);
+    if (!snapshot && !record) return null;
+    const quiz = snapshot ? quizFromSnapshot(snapshot) : quizFromRecord(record!);
 
     const wrongIds = new Set(attempt.results.filter(r => !r.isCorrect).map(r => r.questionId));
     const selectedById = new Map(attempt.results.map(r => [r.questionId, r.selectedOptionId]));
     const wrongQuestions = quiz.questions.filter(q => wrongIds.has(q.id));
+    const mistakesText = buildMistakesText(wrongQuestions, selectedById);
 
-    // Each mistake line holds the question, the chosen option, the correct option and the reference quote
-    const mistakesText = wrongQuestions
-      .map((q, i) => {
-        const chosen = q.options.find(o => o.id === selectedById.get(q.id))?.content ?? '(no answer)';
-        const correct = q.options.filter(o => o.isAnswer).map(o => o.content).join('; ');
-        const reference = q.evidenceQuote ?? q.explanation ?? '';
-        return `${i + 1}. Question: ${q.content}\nStudent answer: ${chosen}\nCorrect answer: ${correct}\nReference: ${reference}`;
-      })
-      .join('\n\n');
-
-    const [documents, decks] = quiz.courseId
+    // Course materials always come from the live course, so recommendations point to existing content
+    const courseId = attempt.quiz?.courseId ?? null;
+    const [documents, decks] = courseId
       ? await Promise.all([
-          this.documentRepository.findDocumentsByCourseId(quiz.courseId),
-          this.flashcardRepository.findDecksByCourseId(quiz.courseId),
+          this.documentRepository.findDocumentsByCourseId(courseId),
+          this.flashcardRepository.findDecksByCourseId(courseId),
         ])
       : [[], []];
     const materials: RecommendedMaterial[] = [
