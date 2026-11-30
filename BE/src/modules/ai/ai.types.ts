@@ -151,6 +151,17 @@ export interface QuotaStatus {
   lastResetDate: Date;
 }
 
+/** Public AI quota summary returned by GET /api/v1/ai/quota. */
+export interface QuotaSummary {
+  dailyRequestLimit: number;
+  requestsUsedToday: number;
+  remainingRequestsToday: number;
+  monthlyTokenLimit: number;
+  tokensUsedThisMonth: number;
+  remainingTokensThisMonth: number;
+  isBlocked: boolean;
+}
+
 /** Telemetry entry written to AILog after every LLM invocation. */
 export interface UsageLogEntry {
   userId: string;

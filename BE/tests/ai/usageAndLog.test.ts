@@ -54,6 +54,56 @@ describe('UsageAndLogModule', () => {
   });
 });
 
+describe('UsageAndLogModule.getQuota', () => {
+  test('creates a default record for a new user and reports the full allowance', async () => {
+    const repo = new FakeUsageRepository();
+    const quota = await new UsageAndLogModule(repo as any).getQuota('new-user');
+    assert.ok(repo.quotas.has('new-user'));
+    assert.deepEqual(quota, {
+      dailyRequestLimit: 50, requestsUsedToday: 0, remainingRequestsToday: 50,
+      monthlyTokenLimit: 500_000, tokensUsedThisMonth: 0, remainingTokensThisMonth: 500_000,
+      isBlocked: false,
+    });
+  });
+
+  test('computes remaining allowance for partial usage and clamps overuse at zero', async () => {
+    const repo = new FakeUsageRepository();
+    Object.assign(await repo.createDefaultQuota('u1'), { requestsUsedToday: 12, tokensUsedThisMonth: 120_000 });
+    Object.assign(await repo.createDefaultQuota('u2'), { requestsUsedToday: 60, tokensUsedThisMonth: 600_000, isBlocked: true });
+    const module = new UsageAndLogModule(repo as any);
+
+    const partial = await module.getQuota('u1');
+    assert.equal(partial.remainingRequestsToday, 38);
+    assert.equal(partial.remainingTokensThisMonth, 380_000);
+
+    const over = await module.getQuota('u2');
+    assert.equal(over.remainingRequestsToday, 0);
+    assert.equal(over.remainingTokensThisMonth, 0);
+    assert.equal(over.isBlocked, true);
+  });
+
+  test('resets daily (and monthly on a new month) counters when a new period starts', async () => {
+    const repo = new FakeUsageRepository();
+    const now = new Date();
+    const yesterday = Object.assign(await repo.createDefaultQuota('day'), { requestsUsedToday: 50, tokensUsedThisMonth: 1000 });
+    yesterday.lastResetDate = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+    const sameMonth = yesterday.lastResetDate.getUTCMonth() === now.getUTCMonth();
+    const lastMonth = Object.assign(await repo.createDefaultQuota('month'), { requestsUsedToday: 7, tokensUsedThisMonth: 9000 });
+    lastMonth.lastResetDate = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 15));
+    const module = new UsageAndLogModule(repo as any);
+
+    const day = await module.getQuota('day');
+    assert.equal(day.requestsUsedToday, 0);
+    assert.equal(day.remainingRequestsToday, 50);
+    assert.equal(day.tokensUsedThisMonth, sameMonth ? 1000 : 0);
+
+    const month = await module.getQuota('month');
+    assert.equal(month.requestsUsedToday, 0);
+    assert.equal(month.tokensUsedThisMonth, 0);
+    assert.equal(month.remainingTokensThisMonth, 500_000);
+  });
+});
+
 describe('filterDistractors', () => {
   test('drops generic Vietnamese and English catch-all options, labels and restatements', () => {
     const kept = filterDistractors(

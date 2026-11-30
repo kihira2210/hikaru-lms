@@ -1,5 +1,5 @@
 import { UsageAndLogRepository } from '../repositories/UsageAndLogRepository';
-import { QuotaStatus, UsageLogEntry } from '../ai.types';
+import { QuotaStatus, QuotaSummary, UsageLogEntry } from '../ai.types';
 import { HttpError } from '../../../utils/http.util';
 
 /**
@@ -37,6 +37,24 @@ export class UsageAndLogModule {
       tokensUsedThisMonth: quota.tokensUsedThisMonth,
       isBlocked: quota.isBlocked,
       lastResetDate: quota.lastResetDate,
+    };
+  }
+
+  /**
+   * Builds the public quota summary of a user (lazy default creation and period rollover included).
+   * @param userId - Authenticated user ID.
+   * @returns Limits, consumption and remaining allowance (never negative).
+   */
+  async getQuota(userId: string): Promise<QuotaSummary> {
+    const status = await this.getQuotaStatus(userId);
+    return {
+      dailyRequestLimit: status.dailyRequestLimit,
+      requestsUsedToday: status.requestsUsedToday,
+      remainingRequestsToday: Math.max(0, status.dailyRequestLimit - status.requestsUsedToday),
+      monthlyTokenLimit: status.monthlyTokenLimit,
+      tokensUsedThisMonth: status.tokensUsedThisMonth,
+      remainingTokensThisMonth: Math.max(0, status.monthlyTokenLimit - status.tokensUsedThisMonth),
+      isBlocked: status.isBlocked,
     };
   }
 

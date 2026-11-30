@@ -1,6 +1,7 @@
 import { Response } from 'express';
 import { ContentGeneratorModule } from '../modules/ContentGeneratorModule';
 import { AttemptAnalysisModule } from '../modules/AttemptAnalysisModule';
+import { UsageAndLogModule } from '../modules/UsageAndLogModule';
 import { AuthenticatedRequest } from '../../../middlewares/auth.middleware';
 import { HttpError } from '../../../utils/http.util';
 
@@ -13,6 +14,7 @@ const ATTEMPT_ACCESS_ERROR = 'Attempt not found or access denied';
 export class AIGeneratorController {
   private contentGeneratorModule = new ContentGeneratorModule();
   private attemptAnalysisModule = new AttemptAnalysisModule();
+  private usageAndLogModule = new UsageAndLogModule();
 
   /**
    * POST /api/v1/ai/quiz-gen
@@ -84,9 +86,15 @@ export class AIGeneratorController {
 
   /**
    * GET /api/v1/ai/quota
-   * Returns the AI quota status of the current user.
+   * Returns the AI quota summary of the current user (created with defaults on first access).
    */
-  getQuota = async (_req: AuthenticatedRequest, _res: Response): Promise<void> => {
-    throw new Error('not implemented');
+  getQuota = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const data = await this.usageAndLogModule.getQuota(req.user!.userId);
+      res.status(200).json({ success: true, message: 'AI quota retrieved successfully.', data });
+    } catch (error: any) {
+      console.error('[AI Usage] Failed to load quota:', error?.message ?? error);
+      res.status(500).json({ success: false, message: 'Failed to retrieve AI quota.', data: null });
+    }
   };
 }
