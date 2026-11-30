@@ -24,6 +24,7 @@ orgRouter.post('/:id/course', courseController.createCourse);
 orgRouter.get('/:id/course/:cid', courseController.getCourse);
 orgRouter.put('/:id/course/:cid', courseController.updateCourse);
 orgRouter.delete('/:id/course/:cid', courseController.deleteCourse);
+orgRouter.post('/:id/course/:cid/invite-code', courseController.regenerateInviteCode);
 
 orgRouter.get('/:id/course/:cid/mems', courseController.getCourseMembers);
 orgRouter.post('/:id/course/:cid/members', courseController.addCourseMember);

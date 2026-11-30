@@ -62,12 +62,29 @@ const RAG_TEXT = [
 export const DEMO_DOCUMENT = {
   title: 'Semantic Chunking & RAG Grounding',
   description: 'Tài liệu nền tảng về chia đoạn theo ngữ nghĩa, truy hồi tăng cường (RAG) và kỹ thuật grounding chống ảo giác.',
-  fileUrl: '/files/semantic-chunking-rag-grounding.pdf',
+  // External reference only: the lecture text itself is stored in `extractedText`
+  fileUrl: 'https://en.wikipedia.org/wiki/Retrieval-augmented_generation',
   fileType: 'PDF',
   extractedText: RAG_TEXT,
+  /** Course-internal material ("Course Only"). */
+  isPublic: false,
+};
+
+/** Shared reference document outside any course, visible to everyone in the Library ("Public"). */
+export const DEMO_PUBLIC_DOCUMENT = {
+  title: 'MDN Web Docs: JavaScript Data Types',
+  description: 'Tài liệu tham khảo công khai về kiểu dữ liệu và cấu trúc dữ liệu trong JavaScript.',
+  fileUrl: 'https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures',
+  fileType: 'PDF',
+  extractedText:
+    'JavaScript has seven primitive types (string, number, bigint, boolean, undefined, symbol, null) and objects. ' +
+    'Variables are dynamically typed: the same variable can hold values of different types over time.',
+  isPublic: true,
 };
 
 export const DEMO_DECK = {
+  /** Course-internal material ("Course Only"). */
+  isPublic: false,
   title: 'Software Testing & AI Guardrails',
   description: 'Bộ thẻ ghi nhớ về kiểm thử phần mềm và các lớp bảo vệ (guardrails) cho đầu ra của LLM.',
   topicTag: 'Software Testing',
@@ -93,8 +110,11 @@ export const DEMO_QUIZ: {
   title: string;
   description: string;
   subject: string;
+  isPublic: boolean;
   questions: DemoQuestion[];
 } = {
+  /** Course-internal material ("Course Only"). */
+  isPublic: false,
   title: 'Kiểm tra nhanh: RAG Grounding & Kiểm thử AI',
   description: 'Bài kiểm tra 4 câu theo thang Bloom để minh họa luồng phân tích kết quả và gợi ý tài liệu ôn tập bằng AI.',
   subject: 'Software Engineering',

@@ -1,4 +1,5 @@
 import { prisma } from '../../../config/prisma';
+import { resolveCreateVisibility, visibilityUpdate } from '../content.access';
 import { FlashcardDeckPayload } from '../content.types';
 
 /**
@@ -31,6 +32,7 @@ export class FlashcardRepository {
         title: data.title,
         description: data.description ?? null,
         courseId: data.courseId ?? null,
+        isPublic: resolveCreateVisibility(data.isPublic),
         topicTag: data.topicTag ?? null,
         cards: { create: toCardRows(data.cards) },
       },
@@ -86,6 +88,7 @@ export class FlashcardRepository {
           title: data.title,
           description: data.description ?? null,
           courseId: data.courseId ?? null,
+          ...visibilityUpdate(data.isPublic),
           topicTag: data.topicTag ?? null,
           cards: { create: toCardRows(data.cards) },
         },

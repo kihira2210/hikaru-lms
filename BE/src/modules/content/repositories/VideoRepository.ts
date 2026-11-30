@@ -19,6 +19,7 @@ export class VideoRepository {
     fileUrl: string;
     durationSeconds?: number;
     courseId?: string;
+    isPublic: boolean;
   }) {
     return await this.db.video.create({ data });
   }

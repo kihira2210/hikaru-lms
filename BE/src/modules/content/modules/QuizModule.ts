@@ -4,7 +4,7 @@ import { AttemptAnswer, QuizPayload } from '../content.types';
 import {
   assertCanManageCourseContent,
   assertCanModifyContent,
-  assertCanView,
+  assertCanViewContent,
   canModifyContent,
   isContentCreator,
   isOwnerOrAdmin,
@@ -68,16 +68,17 @@ export class QuizModule {
    * @param quizId - Quiz ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @returns The quiz with questions and options.
+   * @returns The quiz with questions, options and a `canEdit` flag for the caller.
    */
   async getQuizById(quizId: string, userId: string, role: string) {
     const quiz = await this.quizRepository.findQuizById(quizId);
     if (!quiz) throw HttpError.notFound('Quiz not found.');
-    assertCanView(quiz, userId, role);
-    if (await canModifyContent(quiz, userId, role)) return quiz;
+    await assertCanViewContent(quiz, userId, role);
+    if (await canModifyContent(quiz, userId, role)) return { ...quiz, canEdit: true };
 
     return {
       ...quiz,
+      canEdit: false,
       questions: quiz.questions.map(({ explanation, evidenceQuote, ...question }) => ({
         ...question,
         options: question.options.map(({ isAnswer, ...option }) => option),

@@ -3,6 +3,7 @@ import { MemberRepository } from '../repositories/MemberRepository';
 import { OrganizationRepository } from '../repositories/OrganizationRepository';
 import { RolePermissionModule } from './RolePermissionModule';
 import { toCourseView } from './coursePresenter';
+import { attachCourseMemberCounts, courseOwnerIds } from './memberCounts';
 import { ACTIVE_STATUS, Actor, COURSE_STATUSES, CourseCreatePayload, CourseUpdatePayload } from '../organization.types';
 import { HttpError } from '../../../utils/http.util';
 
@@ -37,7 +38,8 @@ export class CourseModule {
   async getCourseInOrganization(actor: Actor, orgId: string, courseId: string) {
     const course = await this.courseRepository.findById(courseId, actor.userId);
     if (!course || course.organizationId !== orgId) throw HttpError.notFound('Course not found in this organization.');
-    return toCourseView(course, actor);
+    const [counted] = await attachCourseMemberCounts([course], this.memberRepository);
+    return { ...toCourseView(counted, actor), ownerIds: courseOwnerIds(course) };
   }
 
   /**
@@ -48,7 +50,8 @@ export class CourseModule {
   async getCoursesByOrganization(actor: Actor, orgId: string) {
     if (!(await this.orgRepository.findById(orgId))) throw HttpError.notFound('Organization not found.');
     const courses = await this.courseRepository.findByOrganizationId(orgId, actor.userId);
-    return courses.map((course) => toCourseView(course, actor));
+    const counted = await attachCourseMemberCounts(courses, this.memberRepository);
+    return counted.map((course) => toCourseView(course, actor));
   }
 
   /**
@@ -129,24 +132,40 @@ export class CourseModule {
    * @returns The course, membership and whether the user was already enrolled.
    */
   async joinCourseByCode(userId: string, inviteCode: string) {
-    const course = await this.courseRepository.findByInviteCode(inviteCode);
-    if (!course) throw HttpError.notFound('Invalid course invitation code.');
+    const found = await this.courseRepository.findByInviteCode(inviteCode);
+    if (!found) throw HttpError.notFound('Invalid course invitation code.');
+    // The invite code is a secret: never echo it back in the join response
+    const { inviteCode: _secret, ...course } = found;
 
-    // 1. Reuse an existing membership row instead of creating duplicates
-    const existing = await this.memberRepository.findCourseMembership(userId, course.id);
-    if (existing?.status === ACTIVE_STATUS) return { course, membership: existing, alreadyJoined: true };
-    if (existing) {
-      const membership = await this.memberRepository.updateMember(existing.id, { status: ACTIVE_STATUS });
-      return { course, membership, alreadyJoined: false };
+    // 1. Owners (organization owner / course creator) are already part of the course
+    const org = await this.orgRepository.findById(found.organizationId);
+    if (org && courseOwnerIds({ createdBy: found.createdBy, organization: org }).includes(userId)) {
+      return { course, membership: null, alreadyJoined: true };
     }
-    // 2. New learners join as students
-    const membership = await this.memberRepository.addMember({
+    // 2. Re-activate (or create) exactly one row; the course row also attaches the user to the organization
+    const { membership, previousStatus } = await this.memberRepository.upsertMembership({
       userId,
-      orgId: course.organizationId,
-      courseId: course.id,
-      memberRole: 'STUDENT',
+      orgId: found.organizationId,
+      courseId: found.id,
     });
-    return { course, membership, alreadyJoined: false };
+    return { course, membership, alreadyJoined: previousStatus === ACTIVE_STATUS };
+  }
+
+  /**
+   * Replaces the course invite code with a fresh unique one, invalidating the old code
+   * (course Owner or system admin only).
+   * @param actor - Authenticated caller.
+   * @param orgId - Organization ID.
+   * @param courseId - Course ID.
+   * @returns The new invite code.
+   */
+  async regenerateInviteCode(actor: Actor, orgId: string, courseId: string) {
+    const course = await this.assertCourseOwner(actor, orgId, courseId);
+    let inviteCode = await this.resolveInviteCode();
+    // A collision with the current code is impossible (it exists in DB), but keep the guard explicit
+    if (inviteCode === course.inviteCode) inviteCode = await this.resolveInviteCode();
+    await this.courseRepository.updateInviteCode(courseId, inviteCode);
+    return { courseId, inviteCode };
   }
 
   /**

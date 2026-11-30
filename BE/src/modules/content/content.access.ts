@@ -35,18 +35,6 @@ export function isOwnerOrAdmin(creatorId: string, userId: string, role: string):
 }
 
 /**
- * Throws 403 when a private resource is requested by someone other than its owner or an admin.
- * @param resource - Resource visibility and owner.
- * @param userId - Authenticated user ID.
- * @param role - System role from the JWT.
- */
-export function assertCanView(resource: { isPublic: boolean; creatorId: string }, userId: string, role: string): void {
-  if (!resource.isPublic && !isOwnerOrAdmin(resource.creatorId, userId, role)) {
-    throw HttpError.forbidden('This content is private.');
-  }
-}
-
-/**
  * Throws 400 when a required string field is missing or blank.
  * @param value - Raw field value.
  * @param field - Field name used in the error message.
@@ -118,4 +106,83 @@ export async function assertCanModifyContent(
   if (!(await canModifyContent(content, userId, role))) {
     throw HttpError.forbidden('Only the owner, a course instructor or a system admin can modify this content.');
   }
+}
+
+/**
+ * Throws 403 unless the caller may view a content item: it is public, they created it, they are a
+ * system admin, or they belong to (own, co-teach or study in) the course the item is attached to.
+ * @param resource - Visibility, creator and optional course binding.
+ * @param userId - Authenticated user ID.
+ * @param role - System role from the JWT.
+ */
+export async function assertCanViewContent(
+  resource: { isPublic: boolean; creatorId: string; courseId?: string | null },
+  userId: string,
+  role: string,
+): Promise<void> {
+  if (resource.isPublic || isOwnerOrAdmin(resource.creatorId, userId, role)) return;
+  if (resource.courseId && (await permissionModule.getCourseRole(userId, resource.courseId, role))) return;
+  throw HttpError.forbidden('This content is private.');
+}
+
+/** Catalog visibility scope of a viewer (resolved once per listing request). */
+export interface ViewerScope {
+  userId: string;
+  isAdmin: boolean;
+  /** Courses whose private content the viewer may see (owned or ACTIVE membership). */
+  visibleCourseIds: string[];
+  /** Courses whose content the viewer may edit/delete (Owner / Co-Instructor). */
+  managedCourseIds: Set<string>;
+}
+
+/**
+ * Resolves the catalog scope of a viewer with two bulk queries.
+ * @param userId - Authenticated user ID.
+ * @param role - System role from the JWT.
+ */
+export async function resolveViewerScope(userId: string, role: string): Promise<ViewerScope> {
+  const { visible, managed } = await permissionModule.getCourseAccessSets(userId);
+  return { userId, isAdmin: isSystemAdmin(role), visibleCourseIds: [...visible], managedCourseIds: managed };
+}
+
+/**
+ * Computes the `canEdit` flag of a catalog row from a resolved scope (no queries).
+ * @param row - Content creator and course binding.
+ * @param scope - Viewer scope.
+ */
+export function canEditInScope(row: { creatorId: string; courseId: string | null }, scope: ViewerScope): boolean {
+  return scope.isAdmin || row.creatorId === scope.userId || (!!row.courseId && scope.managedCourseIds.has(row.courseId));
+}
+
+/**
+ * Visibility of newly created content: private unless the client explicitly opts in.
+ * Course content therefore defaults to "Course Only" and personal content to "Private".
+ * @param isPublic - Raw `isPublic` value from the request body.
+ * @returns The value to persist.
+ */
+export function resolveCreateVisibility(isPublic: unknown): boolean {
+  return isPublic === true;
+}
+
+/**
+ * Builds the optional `isPublic` column update (omitted values keep the stored visibility).
+ * @param isPublic - Raw `isPublic` value from the request body.
+ */
+export function visibilityUpdate(isPublic: unknown): { isPublic?: boolean } {
+  return typeof isPublic === 'boolean' ? { isPublic } : {};
+}
+
+/**
+ * Throws 400 unless an external resource link is empty or an absolute http(s) URL.
+ * @param url - Raw `fileUrl` value.
+ * @returns The trimmed URL ('' when empty).
+ */
+export function normalizeResourceUrl(url: unknown): string {
+  if (url === undefined || url === null) return '';
+  if (typeof url !== 'string') throw HttpError.badRequest('"fileUrl" must be a string.');
+  const trimmed = url.trim();
+  if (trimmed && !/^https?:\/\/\S+$/i.test(trimmed)) {
+    throw HttpError.badRequest('"fileUrl" must be a full URL starting with http:// or https://, or left empty.');
+  }
+  return trimmed;
 }

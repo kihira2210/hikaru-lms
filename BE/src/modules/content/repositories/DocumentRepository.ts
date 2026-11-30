@@ -20,6 +20,7 @@ export class DocumentRepository {
     fileType?: string;
     extractedText?: string;
     courseId?: string;
+    isPublic: boolean;
   }) {
     return await this.db.document.create({ data });
   }

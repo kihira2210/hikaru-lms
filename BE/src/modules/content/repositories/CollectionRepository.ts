@@ -1,5 +1,6 @@
 import { prisma } from '../../../config/prisma';
 import { ContentFilter, ContentSummary, ContentType } from '../content.types';
+import { ViewerScope, canEditInScope } from '../content.access';
 
 /** All content types served by the catalog. */
 const ALL_TYPES: ContentType[] = ['QUIZ', 'FLASHCARD', 'DOCUMENT', 'VIDEO'];
@@ -49,21 +50,21 @@ export class CollectionRepository {
   /**
    * Lists content items filtered by course, collection and type with pagination.
    * @param filter - Catalog filter and pagination options.
-   * @param viewerId - Authenticated user ID; private items are visible only to their creator.
+   * @param scope - Viewer scope (own, public and course-visible items; per-row `canEdit`).
    * @returns The matching content rows (newest first) and the total count.
    */
-  async findContents(filter: ContentFilter, viewerId: string) {
-    return await this.queryCatalog({ ...filter, q: undefined }, viewerId);
+  async findContents(filter: ContentFilter, scope: ViewerScope) {
+    return await this.queryCatalog({ ...filter, q: undefined }, scope);
   }
 
   /**
    * Searches content items by keyword, type, course and difficulty tag.
    * @param filter - Search keyword, filters and pagination options.
-   * @param viewerId - Authenticated user ID; private items are visible only to their creator.
+   * @param scope - Viewer scope (own, public and course-visible items; per-row `canEdit`).
    * @returns The matching content rows (newest first) and the total count.
    */
-  async searchContents(filter: ContentFilter, viewerId: string) {
-    return await this.queryCatalog(filter, viewerId);
+  async searchContents(filter: ContentFilter, scope: ViewerScope) {
+    return await this.queryCatalog(filter, scope);
   }
 
   /**
@@ -99,9 +100,9 @@ export class CollectionRepository {
    * Runs the catalog query on every requested content table, merges the rows by
    * `createdAt` (desc) and slices the requested page.
    * @param filter - Catalog filter and pagination options.
-   * @param viewerId - Authenticated user ID.
+   * @param scope - Viewer scope.
    */
-  private async queryCatalog(filter: ContentFilter, viewerId: string) {
+  private async queryCatalog(filter: ContentFilter, scope: ViewerScope) {
     // Difficulty only exists on quiz questions, so it narrows the catalog to quizzes
     const types = filter.type ? [filter.type] : filter.difficulty ? ['QUIZ' as const] : ALL_TYPES;
     const take = filter.page * filter.limit;
@@ -121,27 +122,39 @@ export class CollectionRepository {
     const results = await Promise.all(
       types.map(type => {
         const ids = collectionIds ? collectionIds.get(type) ?? [] : undefined;
-        return this.queryType(type, this.buildWhere(filter, viewerId, ids), filter, take);
+        return this.queryType(type, this.buildWhere(filter, scope, ids), filter, take);
       }),
     );
 
     const merged = results
       .flatMap(r => r.rows)
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-      .slice((filter.page - 1) * filter.limit, take);
+      .slice((filter.page - 1) * filter.limit, take)
+      .map(row => ({ ...row, canEdit: canEditInScope(row, scope) }));
     return { items: merged, total: results.reduce((sum, r) => sum + r.total, 0) };
   }
 
   /**
    * Builds the shared WHERE clause (visibility, course, collection membership, keyword).
+   * Visible = public items, the viewer's own items, and items of courses the viewer owns or
+   * belongs to (ACTIVE); system admins see everything.
    * @param filter - Catalog filter.
-   * @param viewerId - Authenticated user ID.
+   * @param scope - Viewer scope.
    * @param ids - Allowed resource IDs when filtering by collection.
    */
-  private buildWhere(filter: ContentFilter, viewerId: string, ids?: string[]) {
+  private buildWhere(filter: ContentFilter, scope: ViewerScope, ids?: string[]) {
+    const visibility = scope.isAdmin
+      ? []
+      : [{
+          OR: [
+            { isPublic: true },
+            { creatorId: scope.userId },
+            ...(scope.visibleCourseIds.length > 0 ? [{ courseId: { in: scope.visibleCourseIds } }] : []),
+          ],
+        }];
     return {
       AND: [
-        { OR: [{ isPublic: true }, { creatorId: viewerId }] },
+        ...visibility,
         ...(filter.courseId ? [{ courseId: filter.courseId }] : []),
         ...(ids ? [{ id: { in: ids } }] : []),
         ...(filter.q ? [{ OR: [{ title: { contains: filter.q } }, { description: { contains: filter.q } }] }] : []),

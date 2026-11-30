@@ -5,28 +5,17 @@ import { VideoRepository } from '../repositories/VideoRepository';
 import { QuizRepository } from '../repositories/QuizRepository';
 import { CollectionRepository } from '../repositories/CollectionRepository';
 import { ContentType, DocumentPayload, FlashcardDeckPayload, MaterialUpdatePayload, VideoPayload } from '../content.types';
-import { assertCanManageCourseContent, assertCanModifyContent, assertCanView, requireText } from '../content.access';
+import {
+  assertCanManageCourseContent,
+  assertCanModifyContent,
+  assertCanViewContent,
+  canModifyContent,
+  normalizeResourceUrl,
+  requireText,
+  resolveCreateVisibility,
+} from '../content.access';
 import { HttpError } from '../../../utils/http.util';
-
-/** Accepts youtube.com/watch, youtu.be and youtube.com/embed|shorts links. */
-const YOUTUBE_URL = /^https?:\/\/(www\.|m\.)?(youtube\.com\/(watch\?v=|embed\/|shorts\/)|youtu\.be\/)[\w-]{6,}/i;
-
-/**
- * Validates a flashcard deck payload.
- * @param payload - Raw deck payload.
- * @throws HttpError(400) when the title or cards are invalid.
- */
-function assertValidDeck(payload: FlashcardDeckPayload): void {
-  requireText(payload?.title, 'title');
-  if (!Array.isArray(payload.cards) || payload.cards.length === 0) {
-    throw HttpError.badRequest('A flashcard deck needs at least one card.');
-  }
-  payload.cards.forEach((card, index) => {
-    if (!card?.frontText?.trim() || !card?.backText?.trim()) {
-      throw HttpError.badRequest(`Card #${index + 1} must have both "frontText" and "backText".`);
-    }
-  });
-}
+import { YOUTUBE_URL, assertValidDeck } from './material.validation';
 
 /**
  * Business logic for flashcard decks, documents, videos and cross-type deletion.
@@ -66,13 +55,13 @@ export class LearningMaterialModule {
    * @param deckId - Deck ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @returns The deck with cards.
+   * @returns The deck with cards and a `canEdit` flag for the caller.
    */
   async getFlashcardDeckById(deckId: string, userId: string, role: string) {
     const deck = await this.flashcardRepository.findDeckById(deckId);
     if (!deck) throw HttpError.notFound('Flashcard deck not found.');
-    assertCanView(deck, userId, role);
-    return deck;
+    await assertCanViewContent(deck, userId, role);
+    return { ...deck, canEdit: await canModifyContent(deck, userId, role) };
   }
 
   /**
@@ -101,7 +90,8 @@ export class LearningMaterialModule {
    */
   async createDocument(userId: string, role: string, payload: DocumentPayload) {
     const title = requireText(payload?.title, 'title');
-    if (!payload.content?.trim() && !payload.fileUrl?.trim()) {
+    const fileUrl = normalizeResourceUrl(payload.fileUrl);
+    if (!payload.content?.trim() && !fileUrl) {
       throw HttpError.badRequest('Either "content" or "fileUrl" is required.');
     }
     if (payload.collectionId) {
@@ -115,10 +105,11 @@ export class LearningMaterialModule {
       creatorId: userId,
       title,
       description: payload.description,
-      fileUrl: payload.fileUrl?.trim() ?? '',
-      fileType: payload.fileUrl ? 'PDF' : 'TEXT',
+      fileUrl,
+      fileType: fileUrl ? 'PDF' : 'TEXT',
       extractedText: payload.content,
       courseId: payload.courseId,
+      isPublic: resolveCreateVisibility(payload.isPublic),
     });
     if (payload.collectionId) await this.collectionRepository.addItem(payload.collectionId, document.id, 'DOCUMENT');
     return document;
@@ -147,6 +138,7 @@ export class LearningMaterialModule {
       fileUrl: youtubeUrl,
       durationSeconds: payload.duration,
       courseId: payload.courseId,
+      isPublic: resolveCreateVisibility(payload.isPublic),
     });
   }
 
@@ -155,18 +147,18 @@ export class LearningMaterialModule {
    * @param materialId - Document or Video ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @returns The material with a `type` discriminator.
+   * @returns The material with a `type` discriminator and a `canEdit` flag for the caller.
    */
   async getMaterialById(materialId: string, userId: string, role: string) {
     const document = await this.documentRepository.findDocumentById(materialId);
     if (document) {
-      assertCanView(document, userId, role);
-      return { type: 'DOCUMENT' as const, ...document };
+      await assertCanViewContent(document, userId, role);
+      return { type: 'DOCUMENT' as const, ...document, canEdit: await canModifyContent(document, userId, role) };
     }
     const video = await this.videoRepository.findVideoById(materialId);
     if (!video) throw HttpError.notFound('Material not found.');
-    assertCanView(video, userId, role);
-    return { type: 'VIDEO' as const, ...video };
+    await assertCanViewContent(video, userId, role);
+    return { type: 'VIDEO' as const, ...video, canEdit: await canModifyContent(video, userId, role) };
   }
 
   /**
@@ -195,7 +187,7 @@ export class LearningMaterialModule {
       const data: Prisma.DocumentUncheckedUpdateInput = {
         ...common,
         ...(payload.content !== undefined && { extractedText: payload.content }),
-        ...(payload.fileUrl !== undefined && { fileUrl: payload.fileUrl }),
+        ...(payload.fileUrl !== undefined && { fileUrl: normalizeResourceUrl(payload.fileUrl) }),
       };
       return { type: 'DOCUMENT' as const, ...(await this.documentRepository.updateDocument(materialId, data)) };
     }

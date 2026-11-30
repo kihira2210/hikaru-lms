@@ -34,6 +34,8 @@ export interface QuizPayload {
   title: string;
   description?: string;
   courseId?: string;
+  /** Visible in the public Library; defaults to false on create, unchanged on update when omitted. */
+  isPublic?: boolean;
   subject?: string;
   timeLimitMinutes?: number;
   passingScore?: number;
@@ -51,6 +53,8 @@ export interface FlashcardDeckPayload {
   title: string;
   description?: string;
   courseId?: string;
+  /** Visible in the public Library; defaults to false on create, unchanged on update when omitted. */
+  isPublic?: boolean;
   topicTag?: string;
   cards: { frontText: string; backText: string }[];
 }
@@ -62,6 +66,8 @@ export interface DocumentPayload {
   content?: string;
   fileUrl?: string;
   courseId?: string;
+  /** Visible in the public Library; defaults to false. */
+  isPublic?: boolean;
   collectionId?: string;
 }
 
@@ -72,6 +78,8 @@ export interface VideoPayload {
   youtubeUrl: string;
   duration?: number;
   courseId?: string;
+  /** Visible in the public Library; defaults to false. */
+  isPublic?: boolean;
 }
 
 /** Payload for PUT /content/material/:id (all fields optional; unknown fields are ignored). */
@@ -106,6 +114,8 @@ export interface ContentSummary {
   courseTitle: string | null;
   /** Display name of the creator. */
   creatorName: string | null;
+  /** True when the viewer may edit/delete the item (creator, course Owner/Co-Instructor or admin). */
+  canEdit?: boolean;
 }
 
 /** Query filter for GET /content/list and GET /content/search. */

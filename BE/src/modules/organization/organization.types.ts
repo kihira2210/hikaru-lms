@@ -8,6 +8,9 @@ export type CourseRole = 'OWNER' | 'INSTRUCTOR' | 'STUDENT';
 /** Course roles allowed to manage course content (quizzes, materials). */
 export const COURSE_MANAGER_ROLES: readonly CourseRole[] = ['OWNER', 'INSTRUCTOR'];
 
+/** Course-level `Member.role` values (case-insensitive) that grant Co-Instructor rights. */
+export const INSTRUCTOR_MEMBER_ROLES: readonly string[] = ['TEACHER', 'INSTRUCTOR', 'CO_INSTRUCTOR'];
+
 /** `Member.role` values an owner may assign inside a course (`TEACHER` = Co-Instructor). */
 export const COURSE_MEMBER_ROLES = ['STUDENT', 'TEACHER'] as const;
 export type CourseMemberRole = (typeof COURSE_MEMBER_ROLES)[number];

@@ -95,6 +95,37 @@ export class CourseRepository {
   }
 
   /**
+   * Loads the raw data needed to resolve a user's course access in bulk.
+   * @param userId - User ID.
+   * @returns IDs of courses the user owns (creator or organization owner) and their ACTIVE course memberships.
+   */
+  async findCourseAccessForUser(userId: string) {
+    const [owned, rows] = await Promise.all([
+      prisma.course.findMany({
+        where: { OR: [{ createdBy: userId }, { organization: { ownerId: userId } }] },
+        select: { id: true },
+      }),
+      prisma.member.findMany({
+        where: { userId, status: ACTIVE_STATUS, courseId: { not: null } },
+        select: { courseId: true, role: true },
+      }),
+    ]);
+    return {
+      ownedCourseIds: owned.map((c) => c.id),
+      memberships: rows.flatMap((r) => (r.courseId ? [{ courseId: r.courseId, role: r.role }] : [])),
+    };
+  }
+
+  /**
+   * Replaces the invite code of a course.
+   * @param courseId - Course ID.
+   * @param inviteCode - New unique invite code.
+   */
+  async updateInviteCode(courseId: string, inviteCode: string) {
+    return prisma.course.update({ where: { id: courseId }, data: { inviteCode } });
+  }
+
+  /**
    * Deletes a course; memberships and modules cascade, content is detached (SetNull).
    * @param courseId - Course ID.
    */

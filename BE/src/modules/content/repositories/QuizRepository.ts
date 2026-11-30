@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
+import { resolveCreateVisibility, visibilityUpdate } from '../content.access';
 import { OptionPayload, QuestionPayload, QuizPayload } from '../content.types';
 
 /** Include clause returning questions and options in display order. */
@@ -44,6 +45,7 @@ function toQuizColumns(data: QuizPayload) {
     description: data.description ?? '',
     courseId: data.courseId ?? null,
     subject: data.subject ?? null,
+    ...visibilityUpdate(data.isPublic),
     ...(data.timeLimitMinutes !== undefined && { timeLimitMinutes: data.timeLimitMinutes }),
     ...(data.passingScore !== undefined && { passingScore: data.passingScore }),
   };
@@ -65,6 +67,7 @@ export class QuizRepository {
     return await this.db.quiz.create({
       data: {
         ...toQuizColumns(data),
+        isPublic: resolveCreateVisibility(data.isPublic),
         creatorId,
         questions: {
           create: data.questions.map((q, index) => ({

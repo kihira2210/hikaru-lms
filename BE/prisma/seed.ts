@@ -6,9 +6,12 @@ import {
   DEMO_DOCUMENT,
   DEMO_ORGANIZATION,
   DEMO_PASSWORD,
+  DEMO_PUBLIC_DOCUMENT,
   DEMO_QUIZ,
   DEMO_USERS,
 } from './seed.data';
+import { cleanupDuplicateMembers } from './cleanup-duplicate-members';
+import { planMembershipMerge } from '../src/modules/organization/modules/membershipMerge';
 
 const prisma = new PrismaClient();
 
@@ -53,13 +56,11 @@ async function upsertUser(user: DemoUser, passwordHash: string) {
 async function ensureSingleMembership(data: { userId: string; orgId: string; courseId: string | null; role: string }) {
   const rows = await prisma.member.findMany({
     where: { userId: data.userId, orgId: data.orgId, courseId: data.courseId },
-    orderBy: { enrollAt: 'asc' },
   });
-  if (rows.length > 1) {
-    await prisma.member.deleteMany({ where: { id: { in: rows.slice(1).map((r) => r.id) } } });
-  }
-  if (rows[0]) {
-    return prisma.member.update({ where: { id: rows[0].id }, data: { role: data.role, status: 'ACTIVE' } });
+  const { keep, removeIds } = planMembershipMerge(rows);
+  if (removeIds.length > 0) await prisma.member.deleteMany({ where: { id: { in: removeIds } } });
+  if (keep) {
+    return prisma.member.update({ where: { id: keep.id }, data: { role: data.role, status: 'ACTIVE' } });
   }
   return prisma.member.create({ data: { ...data, status: 'ACTIVE' } });
 }
@@ -70,7 +71,7 @@ async function ensureSingleMembership(data: { userId: string; orgId: string; cou
  * @param creatorId - Lecturer ID.
  */
 async function upsertDocument(courseId: string, creatorId: string) {
-  const data = { ...DEMO_DOCUMENT, creatorId, isPublic: true, orderIndex: 0, fileSizeBytes: BigInt(DEMO_DOCUMENT.extractedText.length) };
+  const data = { ...DEMO_DOCUMENT, creatorId, orderIndex: 0, fileSizeBytes: BigInt(DEMO_DOCUMENT.extractedText.length) };
   const existing = await prisma.document.findFirst({ where: { courseId, title: DEMO_DOCUMENT.title } });
   return existing
     ? prisma.document.update({ where: { id: existing.id }, data })
@@ -88,7 +89,7 @@ async function upsertDeck(courseId: string, creatorId: string) {
   const existing = await prisma.flashcardDeck.findFirst({ where: { courseId, title: DEMO_DECK.title } });
   if (!existing) {
     return prisma.flashcardDeck.create({
-      data: { ...meta, courseId, creatorId, isPublic: true, orderIndex: 1, cards: { create: cardRows } },
+      data: { ...meta, courseId, creatorId, orderIndex: 1, cards: { create: cardRows } },
     });
   }
   await prisma.flashcard.deleteMany({ where: { deckId: existing.id } });
@@ -99,13 +100,36 @@ async function upsertDeck(courseId: string, creatorId: string) {
 }
 
 /**
+ * Creates or refreshes the public reference document (personal content of the lecturer, no course).
+ * @param creatorId - Lecturer ID.
+ */
+async function upsertPublicDocument(creatorId: string) {
+  const data = { ...DEMO_PUBLIC_DOCUMENT, creatorId, courseId: null, fileSizeBytes: BigInt(DEMO_PUBLIC_DOCUMENT.extractedText.length) };
+  const existing = await prisma.document.findFirst({ where: { creatorId, courseId: null, title: DEMO_PUBLIC_DOCUMENT.title } });
+  return existing ? prisma.document.update({ where: { id: existing.id }, data }) : prisma.document.create({ data });
+}
+
+/**
+ * Clears legacy relative `fileUrl` values (e.g. "/files/x.pdf") that would open the SPA instead of a resource.
+ * @returns Number of documents fixed.
+ */
+async function clearRelativeFileUrls() {
+  const { count } = await prisma.document.updateMany({
+    where: { AND: [{ fileUrl: { not: '' } }, { NOT: { fileUrl: { startsWith: 'http' } } }] },
+    data: { fileUrl: '', fileType: 'TEXT' },
+  });
+  return count;
+}
+
+/**
  * Creates the demo quiz once. An existing quiz is left untouched so recorded attempts stay valid.
  * @param courseId - Demo course ID.
  * @param creatorId - Lecturer ID.
  */
 async function ensureQuiz(courseId: string, creatorId: string) {
   const existing = await prisma.quiz.findFirst({ where: { courseId, title: DEMO_QUIZ.title } });
-  if (existing) return existing;
+  // Only the visibility is refreshed on an existing quiz (questions stay untouched for attempt history)
+  if (existing) return prisma.quiz.update({ where: { id: existing.id }, data: { isPublic: DEMO_QUIZ.isPublic } });
   return prisma.quiz.create({
     data: {
       courseId,
@@ -116,7 +140,7 @@ async function ensureQuiz(courseId: string, creatorId: string) {
       gradeLevel: 'University',
       timeLimitMinutes: 10,
       passingScore: 70,
-      isPublic: true,
+      isPublic: DEMO_QUIZ.isPublic,
       isPublished: true,
       questions: {
         create: DEMO_QUIZ.questions.map((q, qi) => ({
@@ -161,9 +185,16 @@ async function main() {
   await ensureSingleMembership({ userId: lecturer.id, orgId: org.id, courseId: null, role: 'ORG_ADMIN' });
   await ensureSingleMembership({ userId: student.id, orgId: org.id, courseId: course.id, role: 'STUDENT' });
 
+  // Merge any legacy duplicate memberships left by earlier runs or old join/add logic
+  const cleanup = await cleanupDuplicateMembers(prisma);
+  console.log(`[Seed] Member cleanup: ${cleanup.duplicatesRemoved} duplicate(s) removed, ${cleanup.orgIdRealigned} realigned.`);
+
   const document = await upsertDocument(course.id, lecturer.id);
   const deck = await upsertDeck(course.id, lecturer.id);
   const quiz = await ensureQuiz(course.id, lecturer.id);
+  const publicDoc = await upsertPublicDocument(lecturer.id);
+  const fixedUrls = await clearRelativeFileUrls();
+  console.log(`[Seed] Public document=${publicDoc.id}; relative fileUrl values cleared: ${fixedUrls}`);
 
   console.log('[Seed] Done.');
   console.table([

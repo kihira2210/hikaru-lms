@@ -1,6 +1,6 @@
 import { OrganizationRepository } from '../repositories/OrganizationRepository';
 import { CourseRepository } from '../repositories/CourseRepository';
-import { COURSE_MANAGER_ROLES, CourseRole } from '../organization.types';
+import { COURSE_MANAGER_ROLES, CourseRole, INSTRUCTOR_MEMBER_ROLES } from '../organization.types';
 
 /**
  * Checks whether the caller is the platform administrator.
@@ -26,8 +26,8 @@ export function resolveCourseRole(context: {
   // 1. System admins and owners (organization owner or course creator) have full control
   if (isSystemAdmin({ role: context.systemRole })) return 'OWNER';
   if (context.orgOwnerId === context.userId || context.createdBy === context.userId) return 'OWNER';
-  // 2. A course-level TEACHER membership makes the user a Co-Instructor
-  if (context.memberRoles.includes('TEACHER')) return 'INSTRUCTOR';
+  // 2. A course-level TEACHER membership makes the user a Co-Instructor (role names compared case-insensitively)
+  if (context.memberRoles.some((role) => INSTRUCTOR_MEMBER_ROLES.includes(role.toUpperCase()))) return 'INSTRUCTOR';
   // 3. Any other active course membership means an enrolled student
   return context.memberRoles.length > 0 ? 'STUDENT' : null;
 }
@@ -99,6 +99,23 @@ export class RolePermissionModule {
       memberRoles: course.members.map((m) => m.role),
     });
     return { exists: true, courseRole };
+  }
+
+  /**
+   * Resolves, in two queries, every course the user can see and every course they can manage.
+   * Used to scope catalog listings and compute per-row `canEdit` flags without N+1 lookups.
+   * @param userId - User ID.
+   * @returns Visible course IDs (owned or ACTIVE membership) and managed ones (Owner / Co-Instructor).
+   */
+  async getCourseAccessSets(userId: string): Promise<{ visible: Set<string>; managed: Set<string> }> {
+    const { ownedCourseIds, memberships } = await this.courseRepository.findCourseAccessForUser(userId);
+    const managed = new Set(ownedCourseIds);
+    const visible = new Set(ownedCourseIds);
+    for (const { courseId, role } of memberships) {
+      visible.add(courseId);
+      if (INSTRUCTOR_MEMBER_ROLES.includes(role.toUpperCase())) managed.add(courseId);
+    }
+    return { visible, managed };
   }
 
   /**

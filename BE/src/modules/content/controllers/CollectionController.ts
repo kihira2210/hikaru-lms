@@ -33,7 +33,7 @@ export class CollectionController {
    */
   listContents = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const data = await this.collectionModule.listContents(req.user!.userId, toContentFilter(req.query));
+      const data = await this.collectionModule.listContents(req.user!.userId, toContentFilter(req.query), req.user!.role);
       res.status(200).json({ success: true, data });
     } catch (error) {
       sendError(res, error, 'GET /content/list');
@@ -46,7 +46,7 @@ export class CollectionController {
    */
   searchContents = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const data = await this.collectionModule.searchContents(req.user!.userId, toContentFilter(req.query));
+      const data = await this.collectionModule.searchContents(req.user!.userId, toContentFilter(req.query), req.user!.role);
       res.status(200).json({ success: true, data });
     } catch (error) {
       sendError(res, error, 'GET /content/search');

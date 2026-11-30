@@ -2,6 +2,8 @@ import { OrganizationRepository } from '../repositories/OrganizationRepository';
 import { CourseRepository } from '../repositories/CourseRepository';
 import { RolePermissionModule } from './RolePermissionModule';
 import { toCourseView } from './coursePresenter';
+import { attachCourseMemberCounts, attachOrgMemberCounts } from './memberCounts';
+import { MemberRepository } from '../repositories/MemberRepository';
 import { Actor, OrganizationUpdatePayload } from '../organization.types';
 import { HttpError } from '../../../utils/http.util';
 
@@ -13,11 +15,13 @@ export class OrganizationModule {
    * @param orgRepository - Organization data access.
    * @param courseRepository - Course data access.
    * @param permissionModule - Contextual permission checks.
+   * @param memberRepository - Membership data access (roster counts).
    */
   constructor(
     private readonly orgRepository: OrganizationRepository = new OrganizationRepository(),
     private readonly courseRepository: CourseRepository = new CourseRepository(),
     private readonly permissionModule: RolePermissionModule = new RolePermissionModule(),
+    private readonly memberRepository: MemberRepository = new MemberRepository(),
   ) {}
 
   /**
@@ -26,9 +30,14 @@ export class OrganizationModule {
    * @returns `{ organizations, courses }`, both empty when the user has no relations.
    */
   async getMyOrganizationsAndCourses(actor: Actor) {
-    const [organizations, courses] = await Promise.all([
+    const [rawOrgs, rawCourses] = await Promise.all([
       this.orgRepository.findOrganizationsByUser(actor.userId),
       this.courseRepository.findCoursesForUser(actor.userId),
+    ]);
+    // Member counts = distinct ACTIVE people (matches the Members tab), never raw row counts
+    const [organizations, courses] = await Promise.all([
+      attachOrgMemberCounts(rawOrgs, this.memberRepository),
+      attachCourseMemberCounts(rawCourses, this.memberRepository),
     ]);
     return {
       organizations: organizations.map((org) => ({ ...org, isOwner: org.ownerId === actor.userId })),

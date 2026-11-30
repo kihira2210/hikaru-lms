@@ -87,6 +87,17 @@ export class CourseController {
     }
   };
 
+  /** POST /api/v1/org/:id/course/:cid/invite-code — issues a new invite code (old one stops working). Owner/SYS_ADMIN only. */
+  regenerateInviteCode = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
+    try {
+      const { orgId, courseId } = ids(req);
+      const data = await this.courseModule.regenerateInviteCode(actorOf(req), orgId, courseId);
+      res.status(200).json({ success: true, message: 'Invite code regenerated successfully.', data });
+    } catch (error) {
+      sendError(res, error, 'POST /org/:id/course/:cid/invite-code');
+    }
+  };
+
   /** GET /api/v1/org/:id/course/:cid/mems — member list, visible to any course member. */
   getCourseMembers = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
