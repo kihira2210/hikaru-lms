@@ -22,6 +22,8 @@ export interface OrganizationDto {
   createdAt: string;
   /** True when the signed-in user owns the organization. */
   isOwner?: boolean;
+  /** Distinct ACTIVE people of the organization (owner included). */
+  memberCount?: number;
   _count?: { courses: number; members: number };
 }
 
@@ -39,6 +41,8 @@ export interface CourseDto {
   createdAt: string;
   organization?: { id: string; name: string };
   myRole?: CourseRole | null;
+  /** Roster size shown in the Members tab (distinct ACTIVE members plus owners). */
+  memberCount?: number;
   _count?: { members: number };
 }
 
@@ -73,9 +77,12 @@ export interface CourseMemberDto {
   fullName: string;
   email: string;
   avatarUrl: string | null;
+  /** `OWNER` for the organization owner / course creator, otherwise `STUDENT` or `TEACHER`. */
   role: string;
   status: string;
   enrollAt: string;
+  /** True for course owners: their role is fixed and they cannot be removed. */
+  isOwner?: boolean;
 }
 
 /** Result of POST /org/course/join-by-code. */
@@ -196,4 +203,13 @@ export const orgApi = {
    */
   removeCourseMember: (orgId: string, courseId: string, memberId: string) =>
     apiRequest<{ id: string }>(`${coursePath(orgId, courseId)}/members/${seg(memberId)}`, json('DELETE')),
+
+  /**
+   * Issues a new invite code for a course; the previous code stops working (course Owner / SYS_ADMIN only).
+   * @param orgId - Organization ID.
+   * @param courseId - Course ID.
+   * @returns The new invite code.
+   */
+  regenerateInviteCode: (orgId: string, courseId: string) =>
+    apiRequest<{ courseId: string; inviteCode: string }>(`${coursePath(orgId, courseId)}/invite-code`, json('POST')),
 };

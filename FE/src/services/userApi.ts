@@ -36,6 +36,15 @@ export const formatUserRole = (user: Pick<UserProfileDto, 'role' | 'isSystemAdmi
   return 'Student';
 };
 
+/**
+ * Platform-level account label for the two-workspace model (`Admin` / `User`).
+ * Contextual course roles (Owner, Co-Instructor, Student) are shown per course instead.
+ * @param user - Profile (only `role` and `isSystemAdmin` are read).
+ * @returns "Admin" for platform administrators, otherwise "User".
+ */
+export const formatAccountRole = (user: Pick<UserProfileDto, 'role' | 'isSystemAdmin'>): string =>
+  user.isSystemAdmin || user.role === 'SYS_ADMIN' ? 'Admin' : 'User';
+
 export const userApi = {
   /** Fetches the signed-in user's profile. */
   getMe: () => apiRequest<UserProfileDto>('/user/me'),

@@ -19,7 +19,11 @@ export interface LibraryItem {
   createdAt: string;
   creatorId: string;
   creatorName: string | null;
+  /** Course the item is attached to (null for personal content). */
+  courseId: string | null;
   courseTitle: string | null;
+  /** Backend edit permission of the viewer (see `canEditContent`). */
+  canEdit?: boolean;
   /** Question count (quiz) or card count (flashcard); null for other kinds. */
   itemCount: number | null;
 }
@@ -38,7 +42,9 @@ export const mapSummaryToLibraryItem = (dto: ContentSummaryDto): LibraryItem => 
   createdAt: dto.createdAt,
   creatorId: dto.creatorId,
   creatorName: dto.creatorName,
+  courseId: dto.courseId,
   courseTitle: dto.courseTitle,
+  canEdit: dto.canEdit,
   itemCount: dto.questionCount,
 });
 

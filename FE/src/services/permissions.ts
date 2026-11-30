@@ -39,8 +39,67 @@ export function isPlatformAdmin(role: string | null | undefined): boolean {
  * @param myRole - Contextual course role returned by the backend.
  * @returns `true` for course Owners and Co-Instructors.
  */
-export function canManageCourse(myRole: CourseRole | null | undefined): boolean {
-  return myRole === 'OWNER' || myRole === 'INSTRUCTOR';
+export function canManageCourse(myRole: CourseRole | string | null | undefined): boolean {
+  const role = normalizeCourseRole(myRole);
+  return role === 'OWNER' || role === 'INSTRUCTOR';
+}
+
+/**
+ * Normalizes any course/member role spelling (case-insensitive) to a contextual course role.
+ * `TEACHER`, `INSTRUCTOR` and `CO_INSTRUCTOR` all mean Co-Instructor.
+ * @param role - Raw role value (`myRole` or `Member.role`).
+ * @returns `OWNER`, `INSTRUCTOR`, `STUDENT`, or null when empty/unknown.
+ */
+export function normalizeCourseRole(role: string | null | undefined): CourseRole | null {
+  const upper = role?.trim().toUpperCase().replace(/[\s-]+/g, '_');
+  if (!upper) return null;
+  if (upper === 'OWNER') return 'OWNER';
+  if (upper === 'INSTRUCTOR' || upper === 'TEACHER' || upper === 'CO_INSTRUCTOR') return 'INSTRUCTOR';
+  if (upper === 'STUDENT') return 'STUDENT';
+  return null;
+}
+
+/** Visibility label of a content item (Library badge). */
+export type VisibilityLabel = 'Public' | 'Course Only' | 'Private';
+
+/**
+ * Derives the visibility label: Public, Course Only (private but attached to a course) or Private.
+ * @param item - Content `isPublic` flag and course binding.
+ */
+export function visibilityLabelOf(item: { isPublic: boolean; courseId?: string | null }): VisibilityLabel {
+  if (item.isPublic) return 'Public';
+  return item.courseId ? 'Course Only' : 'Private';
+}
+
+/** Minimal content fields needed to decide edit/delete rights. */
+export interface EditableContent {
+  creatorId?: string | null;
+  courseId?: string | null;
+  /** Authoritative flag returned by the backend detail endpoints (GET /content/quiz|flashcard|material/:id). */
+  canEdit?: boolean;
+}
+
+/**
+ * Decides whether the signed-in user may edit/delete a content item (UI visibility only;
+ * the backend returns 403 otherwise). Mirrors `canModifyContent` on the backend:
+ * creator, system admin, or an Owner/Co-Instructor of the content's course.
+ * @param item - Content item (a backend `canEdit` flag wins when present).
+ * @param currentUser - Signed-in user (`id`, system `role`); defaults to the stored session.
+ * @param courseRole - Caller's contextual role in the course the item belongs to, if known.
+ * @returns `true` when Edit/Delete actions should be shown.
+ */
+export function canEditContent(
+  item: EditableContent | null | undefined,
+  currentUser?: { id?: string; role?: string } | null,
+  courseRole?: CourseRole | string | null,
+): boolean {
+  if (!item) return false;
+  const userId = currentUser?.id ?? getCurrentUserId();
+  const role = currentUser?.role ?? getCurrentUserRole();
+  // Owners / Co-Instructors manage every material attached to their course (Table 5.9)
+  if (item.courseId && canManageCourse(courseRole)) return true;
+  if (item.canEdit === true || isPlatformAdmin(role)) return true;
+  return !!userId && item.creatorId === userId;
 }
 
 /** Human-readable labels of contextual course roles. */

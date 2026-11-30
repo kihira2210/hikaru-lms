@@ -146,7 +146,8 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
                 </p>
               </div>
               <div className="flex items-center gap-4" style={{ flexWrap: "wrap" }}>
-                <JoinCourseForm onJoined={() => void load()} />
+                {/* Join-by-code lives on the top-level Courses page so users without any organization can enroll */}
+                {!orgId && <JoinCourseForm onJoined={() => void load()} />}
                 {creatableOrgs.length > 0 && (
                   <Button
                     onClick={() => setIsCreateOpen(true)}

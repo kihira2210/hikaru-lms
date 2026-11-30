@@ -6,6 +6,7 @@ import { Button } from "../ui/button";
 import { Alert, AlertDescription } from "../ui/alert";
 import { userApi, type UserProfileDto } from "../../services/userApi";
 import SettingsProfileTab from "./SettingsProfileTab";
+import AIQuotaCard from "./AIQuotaCard";
 import { NotificationsTab, PlatformTab, SecurityTab } from "./SettingsSecondaryTabs";
 
 type SettingsTab = "profile" | "notifications" | "security" | "platform";
@@ -40,6 +41,18 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
   const [user, setUser] = useState<UserProfileDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // True while the profile form holds unsaved edits
+  const [isProfileDirty, setIsProfileDirty] = useState(false);
+
+  /**
+   * Runs a navigation action, asking for confirmation when the profile has unsaved edits.
+   * @param action - Navigation to perform once confirmed.
+   */
+  const guardLeave = (action: () => void) => {
+    if (isProfileDirty && !window.confirm("You have unsaved profile changes. Leave without saving?")) return;
+    setIsProfileDirty(false);
+    action();
+  };
 
   /** Loads the current profile. */
   const load = useCallback(async () => {
@@ -88,13 +101,19 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
       case "platform":
         return <PlatformTab user={user} />;
       default:
-        return <SettingsProfileTab user={user} onSaved={handleSaved} />;
+        return <SettingsProfileTab user={user} onSaved={handleSaved} onDirtyChange={setIsProfileDirty} />;
     }
   };
 
   return (
     <div className="min-h-screen bg-white">
-      <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="settings" currentUser={currentUser} isAdmin={isAdmin} />
+      <NavigationHeader
+        onNavigate={(page) => guardLeave(() => onNavigate(page))}
+        onSignOut={() => guardLeave(onSignOut)}
+        currentPage="settings"
+        currentUser={currentUser}
+        isAdmin={isAdmin}
+      />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
         <div className="mb-12">
@@ -114,7 +133,7 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
                     <button
                       key={item.id}
                       type="button"
-                      onClick={() => setActiveTab(item.id)}
+                      onClick={() => item.id !== activeTab && guardLeave(() => setActiveTab(item.id))}
                       onMouseEnter={() => setHoveredTab(item.id)}
                       onMouseLeave={() => setHoveredTab(null)}
                       aria-current={isActive ? "page" : undefined}
@@ -132,6 +151,7 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
                 })}
               </nav>
             </Card>
+            {!isAdmin && <AIQuotaCard />}
           </div>
 
           {/* Right panel */}

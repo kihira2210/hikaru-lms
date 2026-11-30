@@ -6,8 +6,13 @@ import { toErrorMessage } from "../../create/quiz/quizApiMappers";
 
 /** Study-ready deck: title plus cards in their persisted order. */
 export interface StudyDeck {
+  id: string;
   title: string;
   cards: FlashcardCard[];
+  creatorId: string;
+  courseId: string | null;
+  /** Backend edit permission of the caller (see `canEditContent`). */
+  canEdit?: boolean;
 }
 
 /** Returns the identity order [0, 1, ..., length - 1]. */
@@ -42,7 +47,7 @@ export function useFlashcardStudy(contentId: string, onExit: () => void, shortcu
     try {
       const dto = await contentApi.getFlashcardById(contentId);
       const cards = mapFlashcardDtoToCards(dto);
-      setDeck({ title: dto.title, cards });
+      setDeck({ id: dto.id, title: dto.title, cards, creatorId: dto.creatorId, courseId: dto.courseId, canEdit: dto.canEdit });
       setCardOrder(identityOrder(cards.length));
       setCurrentIndex(0);
       setIsFlipped(false);
@@ -89,7 +94,10 @@ export function useFlashcardStudy(contentId: string, onExit: () => void, shortcu
 
   const toggleFlip = useCallback(() => setIsFlipped((prev) => !prev), []);
 
-  /** Toggles the "learned" mark of the card currently shown. */
+  /**
+   * Toggles the "learned" mark of the card currently shown. Client-side session state only:
+   * the backend has no per-learner mastery API yet, so no request is sent.
+   */
   const toggleLearned = useCallback(() => {
     const actualIndex = cardOrder[currentIndex];
     setLearnedCards((prev) => {

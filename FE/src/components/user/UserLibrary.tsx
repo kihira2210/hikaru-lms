@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
 import { AlertCircle, Filter, Search } from "lucide-react";
 import { Button } from "../ui/button";
@@ -9,8 +9,8 @@ import type { ContentKind } from "../../types/content";
 import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
 import { useContentLibrary, type LibraryItem } from "../shared/useContentLibrary";
 import LibraryContentCard from "../shared/LibraryContentCard";
-import HistoryContentPanel from "./HistoryContentPanel";
-import { getCurrentUserId, getCurrentUserRole, isPlatformAdmin } from "../../services/permissions";
+import { EDIT_ROUTES } from "../edit/ContentEditorPage";
+import { canEditContent } from "../../services/permissions";
 
 interface UserLibraryProps {
   onNavigate: (page: string, data?: any) => void;
@@ -24,39 +24,16 @@ const KIND_TABS: ContentKind[] = ["quiz", "document", "video", "flashcard"];
 /**
  * Content library of the User workspace, backed by the Content Service catalog
  * (GET /content/list, GET /content/search, DELETE /content/:id). Edit/delete actions are
- * offered on the user's own content only; editors are rendered inline.
+ * offered on the user's own content only; Edit opens the app-level full-screen editor.
  */
 export default function UserLibrary({ currentUser, onNavigate, onSignOut }: UserLibraryProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const { items, isLoading, error, reload, deleteItem } = useContentLibrary({ query: searchQuery });
-  const [editing, setEditing] = useState<{ id: string; kind: ContentKind } | null>(null);
-  // Filled by the active editor with its unsaved-changes check
-  const unsavedCheckRef = useRef<(() => boolean) | null>(null);
-  const currentUserId = getCurrentUserId();
   /** Only creators (and platform admins) may edit/delete an item from the library. */
-  const canModify = (item: LibraryItem) => item.creatorId === currentUserId || isPlatformAdmin(getCurrentUserRole());
+  const canModify = (item: LibraryItem) => canEditContent(item);
 
-  /** Leaves the inline editor, asking first when it reports unsaved changes. */
-  const guardedNavigate = (page: string, data?: any) => {
-    if (editing && unsavedCheckRef.current?.()) {
-      if (!window.confirm("You have unsaved changes. Are you sure you want to leave? Your changes will be lost.")) return;
-    }
-    unsavedCheckRef.current = null;
-    onNavigate(page, data);
-  };
-
-  /** Closes the inline editor and reloads the list so edits/deletions are reflected. */
-  const closeEditor = () => {
-    unsavedCheckRef.current = null;
-    setEditing(null);
-    void reload();
-  };
-
-  /** Opens the inline editor for a content item. */
-  const handleEdit = (id: string, kind: ContentKind) => {
-    unsavedCheckRef.current = null;
-    setEditing({ id, kind });
-  };
+  /** Opens the full-screen editor of a content item. */
+  const handleEdit = (id: string, kind: ContentKind) => onNavigate(EDIT_ROUTES[kind], id);
 
   /** Opens the viewer matching the content kind. */
   const handleOpen = (item: LibraryItem) => onNavigate(CONTENT_TYPE_META[item.kind].viewRoute, item.id);
@@ -95,7 +72,7 @@ export default function UserLibrary({ currentUser, onNavigate, onSignOut }: User
   return (
     <div className="min-h-screen bg-white">
       <NavigationHeader
-        onNavigate={guardedNavigate}
+        onNavigate={onNavigate}
         onSignOut={onSignOut}
         currentPage="library"
         isAdmin={false}
@@ -103,19 +80,6 @@ export default function UserLibrary({ currentUser, onNavigate, onSignOut }: User
       />
 
       <div className="max-w-[1680px] mx-auto px-[120px] py-16">
-        {editing ? (
-          <HistoryContentPanel
-            mode="edit"
-            kind={editing.kind}
-            contentId={editing.id}
-            onBack={closeEditor}
-            onEdit={handleEdit}
-            unsavedCheckRef={unsavedCheckRef}
-            onNavigate={guardedNavigate}
-            onSignOut={onSignOut}
-          />
-        ) : (
-        <>
         {/* Header */}
         <div className="flex items-center justify-between mb-12">
           <div>
@@ -180,8 +144,6 @@ export default function UserLibrary({ currentUser, onNavigate, onSignOut }: User
             </TabsContent>
           ))}
         </Tabs>
-        </>
-        )}
       </div>
     </div>
   );

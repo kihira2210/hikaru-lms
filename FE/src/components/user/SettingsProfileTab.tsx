@@ -7,7 +7,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Alert, AlertDescription } from "../ui/alert";
 import { tokenStorage } from "../../services/httpClient";
-import { formatUserRole, userApi, type UserProfileDto } from "../../services/userApi";
+import { formatAccountRole, userApi, type UserProfileDto } from "../../services/userApi";
 
 const CARD_CLASS = "p-8 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]";
 
@@ -22,13 +22,15 @@ interface SettingsProfileTabProps {
   user: UserProfileDto;
   /** Called with the saved profile so the parent and the header can refresh. */
   onSaved: (user: UserProfileDto) => void;
+  /** Reports whether the form holds unsaved edits (used to guard navigation). */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
  * Profile tab: identity summary plus the editable full name (PATCH /user/me).
  * @param props - Loaded profile and the save callback.
  */
-export default function SettingsProfileTab({ user, onSaved }: SettingsProfileTabProps) {
+export default function SettingsProfileTab({ user, onSaved, onDirtyChange }: SettingsProfileTabProps) {
   const [fullName, setFullName] = useState(user.fullName);
   const [isSaving, setIsSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ kind: "success" | "error"; text: string } | null>(null);
@@ -38,6 +40,12 @@ export default function SettingsProfileTab({ user, onSaved }: SettingsProfileTab
 
   const trimmed = fullName.trim();
   const isDirty = trimmed !== user.fullName;
+
+  // Keep the parent informed so it can confirm before leaving with unsaved edits
+  useEffect(() => {
+    onDirtyChange?.(isDirty);
+  }, [isDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   /** Persists the full name and syncs the cached session profile. */
   const handleSubmit = async (event: FormEvent) => {
@@ -85,7 +93,7 @@ export default function SettingsProfileTab({ user, onSaved }: SettingsProfileTab
           <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984] mb-2" data-testid="settings-profile-email">
             {user.email}
           </p>
-          <Badge className="bg-[#49bbbd]" data-testid="settings-profile-role">{formatUserRole(user)}</Badge>
+          <Badge className="bg-[#49bbbd]" data-testid="settings-profile-role">{formatAccountRole(user)}</Badge>
         </div>
       </div>
 
@@ -108,7 +116,7 @@ export default function SettingsProfileTab({ user, onSaved }: SettingsProfileTab
         </div>
         <div className="space-y-2">
           <Label>Role</Label>
-          <Input value={formatUserRole(user)} disabled className="h-[60px] rounded-[12px]" data-testid="settings-role-input" />
+          <Input value={formatAccountRole(user)} disabled className="h-[60px] rounded-[12px]" data-testid="settings-role-input" />
         </div>
 
         {feedback && (

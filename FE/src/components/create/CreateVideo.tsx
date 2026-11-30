@@ -7,6 +7,7 @@ import { Textarea } from "../ui/textarea";
 import { contentApi } from "../../services/contentApi";
 import { validateYouTubeUrl } from "../../utils/youtube";
 import { toErrorMessage } from "./quiz/quizApiMappers";
+import VisibilityToggle, { useCreateVisibility } from "../shared/VisibilityToggle";
 import YouTubeUrlField from "./video/YouTubeUrlField";
 
 interface VideoProps {
@@ -24,6 +25,7 @@ interface VideoProps {
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
 export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: VideoProps) {
+  const [isPublic, setIsPublic] = useCreateVisibility(courseId);
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -37,6 +39,7 @@ export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess
 
   /** Clears the whole form. */
   const resetAllData = useCallback(() => {
+    setIsPublic(false);
     setTitle("");
     setTitleError("");
     setDescription("");
@@ -90,6 +93,7 @@ export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess
         description: description.trim() || undefined,
         youtubeUrl: youtubeUrl.trim(),
         courseId: courseId || undefined,
+        isPublic,
       });
       alert(`"${created.title}" created successfully!`);
 
@@ -137,6 +141,8 @@ export default function Video({ onCheckUnsavedDataRef, onResetDataRef, onSuccess
             data-testid="video-description-input"
           />
         </div>
+
+        <VisibilityToggle checked={isPublic} onChange={setIsPublic} courseId={courseId} disabled={isSubmitting} testIdPrefix="video" />
 
         <div ref={youtubeRef}>
           <YouTubeUrlField

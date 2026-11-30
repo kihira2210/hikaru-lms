@@ -61,10 +61,27 @@ export interface AttemptAnalysisResult {
   fromCache: boolean;
 }
 
+/** Response of GET /ai/quota: the caller's AI allowance for today and this month. */
+export interface AIQuotaDto {
+  dailyRequestLimit: number;
+  requestsUsedToday: number;
+  remainingRequestsToday: number;
+  monthlyTokenLimit: number;
+  tokensUsedThisMonth: number;
+  remainingTokensThisMonth: number;
+  isBlocked: boolean;
+}
+
 /**
  * AI Service API endpoints.
  */
 export const aiApi = {
+  /**
+   * Fetches the signed-in user's AI quota (created with defaults on first access).
+   * @returns Daily request and monthly token limits, usage and remaining allowance.
+   */
+  getQuota: async () => apiRequest<AIQuotaDto>('/ai/quota'),
+
   /**
    * Requests (or re-reads from cache) the AI diagnosis of a persisted attempt.
    * @param attemptId - Attempt ID returned by contentApi.submitAttempt.

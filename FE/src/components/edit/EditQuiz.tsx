@@ -8,12 +8,15 @@ import QuestionEditor from "../create/quiz/QuestionEditor";
 import QuizTitleField from "../create/quiz/QuizTitleField";
 import { createEmptyQuestion, findFirstInvalidQuestion } from "../create/quiz/quizMappers";
 import { Question, QUESTIONS_PER_PAGE, QUIZ_COLOR } from "../create/quiz/quiz.types";
+import VisibilityToggle from "../shared/VisibilityToggle";
 import { useEditableQuiz } from "./useEditableQuiz";
 
 interface EditQuizProps {
   contentId: string;
   onBack: () => void;
   onSuccess: () => void;
+  /** Called after the quiz was deleted; defaults to `onSuccess`. */
+  onDeleted?: () => void;
   /** Ref filled with a function the parent calls to check for unsaved data. */
   onCheckUnsavedRef?: React.MutableRefObject<(() => boolean) | null>;
 }
@@ -26,9 +29,9 @@ const pageOf = (index: number) => Math.floor(index / QUESTIONS_PER_PAGE) + 1;
  * saves via PUT /content/quiz/:id and deletes via DELETE /content/:id.
  * Questions are single-choice MCQs (exactly one correct option).
  */
-export default function EditQuiz({ contentId, onBack, onSuccess, onCheckUnsavedRef }: EditQuizProps) {
+export default function EditQuiz({ contentId, onBack, onSuccess, onDeleted, onCheckUnsavedRef }: EditQuizProps) {
   const quiz = useEditableQuiz(contentId);
-  const { title, setTitle, questions, setQuestions, hasUnsavedChanges, isSaving } = quiz;
+  const { title, setTitle, isPublic, setIsPublic, questions, setQuestions, hasUnsavedChanges, isSaving } = quiz;
   const [activeQuestionId, setActiveQuestionId] = useState("");
   const [showErrors, setShowErrors] = useState(false);
   const [sidebarPage, setSidebarPage] = useState(1);
@@ -108,7 +111,7 @@ export default function EditQuiz({ contentId, onBack, onSuccess, onCheckUnsavedR
   const handleDelete = async () => {
     if (isSaving) return;
     if (!window.confirm("Are you sure you want to delete this quiz? This cannot be undone.")) return;
-    if (await quiz.remove()) onSuccess();
+    if (await quiz.remove()) (onDeleted ?? onSuccess)();
   };
 
   /** Navigates back, asking for confirmation when there are unsaved edits. */
@@ -156,6 +159,7 @@ export default function EditQuiz({ contentId, onBack, onSuccess, onCheckUnsavedR
         <div className="p-8 flex flex-col items-center w-full">
           <div className="w-full max-w-4xl space-y-8 pb-10">
             <QuizTitleField value={title} onChange={setTitle} showErrors={showErrors} disabled={isSaving} />
+            <VisibilityToggle checked={isPublic} onChange={setIsPublic} courseId={quiz.courseId} disabled={isSaving} testIdPrefix="quiz" />
             <div className="border-t border-gray-100 my-6"></div>
             <QuestionEditor question={activeQuestion} onChange={updateActiveQuestion} showErrors={showErrors} />
 

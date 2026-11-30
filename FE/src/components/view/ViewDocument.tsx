@@ -1,11 +1,11 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
-import { Undo2, Edit, ExternalLink, FileText } from "lucide-react";
+import { Undo2, ExternalLink, FileText } from "lucide-react";
 import NavigationHeader from "../shared/NavigationHeader";
-import EditContentModal from "../shared/EditContentModal";
-import DocumentEditor from "../edit/EditDocument";
+import EditContentButton from "../shared/EditContentButton";
+import { canEditContent } from "../../services/permissions";
 import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
 import { toErrorMessage } from "../create/quiz/quizApiMappers";
@@ -13,7 +13,7 @@ import { toErrorMessage } from "../create/quiz/quizApiMappers";
 interface DocumentViewerProps {
   contentId: string;
   onBack: () => void;
-  /** Accepted for API compatibility with other viewers; editing happens in the inline modal. */
+  /** Opens the full-screen document editor (shown only to users allowed to edit). */
   onEdit?: (id: string) => void;
   onNavigate?: (page: string, data?: unknown) => void;
   onSignOut?: () => void;
@@ -23,13 +23,14 @@ interface DocumentViewerProps {
 
 /**
  * Document reading page backed by GET /content/material/:id. Shows the stored
- * lecture text (`extractedText`), an optional external resource link (`fileUrl`)
- * and an inline edit modal.
+ * lecture text (`extractedText`), an optional external resource link (`fileUrl`, http/https only)
+ * and an Edit action that opens the full-screen editor.
  * @param props - Document ID plus navigation, sign-out and current user info for the header.
  */
 export default function DocumentViewer({
   contentId,
   onBack,
+  onEdit,
   onNavigate,
   onSignOut,
   currentUser,
@@ -38,8 +39,6 @@ export default function DocumentViewer({
   const [doc, setDoc] = useState<MaterialDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const unsavedCheckRef = useRef<(() => boolean) | null>(null);
 
   /** Fetches the document from the backend and rejects non-document materials. */
   const loadDocument = useCallback(async () => {
@@ -60,24 +59,6 @@ export default function DocumentViewer({
     void loadDocument();
   }, [loadDocument]);
 
-  /** Closes the edit modal, asking for confirmation when the editor has pending changes. */
-  const handleCloseModal = () => {
-    if (unsavedCheckRef.current?.() && !window.confirm("You have unsaved changes. Are you sure you want to close?")) return;
-    setIsEditModalOpen(false);
-  };
-
-  /** Closes the modal and reloads the document after a successful save. */
-  const handleEditSuccess = () => {
-    setIsEditModalOpen(false);
-    void loadDocument();
-  };
-
-  /** Leaves the viewer once the document has been deleted from inside the modal. */
-  const handleDeleted = () => {
-    setIsEditModalOpen(false);
-    onBack();
-  };
-
   if (isLoading && !doc) {
     return <div className="p-10 text-center text-[#2f327d] font-medium" data-testid="document-view-loading">Loading document...</div>;
   }
@@ -94,7 +75,9 @@ export default function DocumentViewer({
   }
 
   const text = doc.extractedText?.trim() ? doc.extractedText : "";
-  const resourceUrl = doc.fileUrl?.trim() ?? "";
+  // Only absolute external links are opened; plain-text/Markdown documents never get a resource button
+  const rawUrl = doc.fileUrl?.trim() ?? "";
+  const resourceUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : "";
 
   return (
     <>
@@ -114,13 +97,9 @@ export default function DocumentViewer({
               <h1 className="font-['Poppins',sans-serif] text-[40px] text-[#2f327d] mb-2" data-testid="document-view-title">{doc.title}</h1>
               <p className="text-gray-500 text-sm">Created: {new Date(doc.createdAt).toLocaleDateString()}</p>
             </div>
-            <Button
-              onClick={() => setIsEditModalOpen(true)}
-              className="bg-[#49bbbd] hover:bg-[#3a9a9c] text-white rounded-[12px] cursor-pointer"
-              data-testid="document-edit-button"
-            >
-              <Edit className="w-4 h-4 mr-2" /> Edit Document
-            </Button>
+            {onEdit && canEditContent(doc) && (
+              <EditContentButton onClick={() => onEdit(doc.id)} label="Edit Document" testId="document-edit-button" />
+            )}
           </div>
 
           <div className="mb-6">
@@ -182,21 +161,6 @@ export default function DocumentViewer({
         </div>
       </div>
 
-      {isEditModalOpen && (
-        <EditContentModal
-          title="Edit Document"
-          subtitle="Update your document details below. Changes will be saved to your library."
-          onClose={handleCloseModal}
-        >
-          <DocumentEditor
-            contentId={contentId}
-            onBack={handleCloseModal}
-            onSuccess={handleEditSuccess}
-            onDeleted={handleDeleted}
-            onCheckUnsavedRef={unsavedCheckRef}
-          />
-        </EditContentModal>
-      )}
     </>
   );
 }

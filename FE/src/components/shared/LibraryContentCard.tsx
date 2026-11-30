@@ -1,9 +1,18 @@
 import React from "react";
-import { Lock, Pencil, Share2, Trash2 } from "lucide-react";
+import { Lock, Pencil, Share2, Trash2, Users } from "lucide-react";
 import { Card } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { CONTENT_TYPE_META, formatDate, formatItemCount } from "./contentTypeMeta";
 import type { LibraryItem } from "./useContentLibrary";
+import { EDIT_ACCENT } from "./EditContentButton";
+import { visibilityLabelOf, type VisibilityLabel } from "../../services/permissions";
+
+/** Text/background colors of each visibility badge. */
+const VISIBILITY_TONES: Record<VisibilityLabel, { color: string; bg: string }> = {
+  Public: { color: "#0f766e", bg: "#ccfbf1" },
+  "Course Only": { color: "#4338ca", bg: "#e0e7ff" },
+  Private: { color: "#4b5563", bg: "#f3f4f6" },
+};
 
 interface LibraryContentCardProps {
   item: LibraryItem;
@@ -35,7 +44,20 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
           <TypeIcon className="size-6" style={{ color: meta.color }} />
         </div>
         <div className="flex items-center gap-2">
-          {item.isPublic ? <Share2 className="size-5 text-[#49bbbd]" /> : <Lock className="size-5 text-[#696984]" />}
+          {(() => {
+            const label = visibilityLabelOf(item);
+            const tone = VISIBILITY_TONES[label];
+            const Icon = label === "Public" ? Share2 : label === "Course Only" ? Users : Lock;
+            return (
+              <span
+                style={{ display: "inline-flex", alignItems: "center", gap: 4, padding: "2px 10px", borderRadius: 999, fontSize: 12, fontWeight: 500, color: tone.color, backgroundColor: tone.bg }}
+                data-testid={`library-visibility-${item.id}`}
+              >
+                <Icon style={{ width: 14, height: 14 }} />
+                {label}
+              </span>
+            );
+          })()}
           {onEdit && (
           <button
             type="button"
@@ -47,7 +69,7 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
             title="Edit this content"
             data-testid={`library-edit-btn-${item.id}`}
           >
-            <Pencil className="size-5 text-[#545ae8]" />
+            <Pencil className="size-5" style={{ color: EDIT_ACCENT }} />
           </button>
           )}
           {onDelete && (
@@ -74,7 +96,6 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
           <Badge className="capitalize text-white" style={{ backgroundColor: meta.color }}>
             {meta.label}
           </Badge>
-          <Badge variant="outline">{item.isPublic ? "Public" : "Private"}</Badge>
         </div>
         <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984]">
           {item.courseTitle ?? "No course"}

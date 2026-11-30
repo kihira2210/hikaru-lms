@@ -6,6 +6,7 @@ import { Label } from "../ui/label";
 import { Textarea } from "../ui/textarea";
 import { contentApi } from "../../services/contentApi";
 import { toErrorMessage } from "./quiz/quizApiMappers";
+import VisibilityToggle, { useCreateVisibility } from "../shared/VisibilityToggle";
 import DocumentContentFields, { type DocumentFieldErrors, validateDocumentFields } from "./document/DocumentContentFields";
 
 interface DocumentProps {
@@ -24,6 +25,7 @@ interface DocumentProps {
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
 export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: DocumentProps) {
+  const [isPublic, setIsPublic] = useCreateVisibility(courseId);
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -36,6 +38,7 @@ export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSucc
 
   /** Clears the whole form. */
   const resetAllData = useCallback(() => {
+    setIsPublic(false);
     setTitle("");
     setTitleError("");
     setDescription("");
@@ -91,6 +94,7 @@ export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSucc
         content: content.trim() ? content : undefined,
         fileUrl: fileUrl.trim() || undefined,
         courseId: courseId || undefined,
+        isPublic,
       });
       alert(`"${created.title}" created successfully!`);
 
@@ -138,6 +142,8 @@ export default function Document({ onCheckUnsavedDataRef, onResetDataRef, onSucc
             data-testid="document-description-input"
           />
         </div>
+
+        <VisibilityToggle checked={isPublic} onChange={setIsPublic} courseId={courseId} disabled={isSubmitting} testIdPrefix="document" />
 
         <DocumentContentFields
           content={content}

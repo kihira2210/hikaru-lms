@@ -1,6 +1,5 @@
-import React from "react";
+import React, { type CSSProperties } from "react";
 
-// --- PROPS ---
 interface FlipCardProps {
   frontContent: string;
   backContent: string;
@@ -8,73 +7,68 @@ interface FlipCardProps {
   onClick: () => void;
 }
 
-// --- COMPONENT ---
-const FlipCard: React.FC<FlipCardProps> = ({
-  frontContent,
-  backContent,
-  isFlipped,
-  onClick,
-}) => {
-  // --- RENDER ---
-  return (
-    <div className="w-full h-full" style={{ perspective: "1000px" }}>
-      <div
-        onClick={onClick}
-        className="relative w-full h-full cursor-pointer transition-transform duration-500"
-        style={{
-          transformStyle: "preserve-3d",
-          transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
-        }}
-      >
-        {/* --- FRONT SIDE --- */}
-        <div
-          className="absolute inset-0 w-full h-full bg-white rounded-3xl shadow-2xl flex items-center justify-center p-6 md:p-10"
-          style={{
-            border: "6px solid #49bbbd",
-            boxShadow: "0 25px 60px rgba(73, 187, 189, 0.3)",
-          }}
-        >
-          {/* Scrollable content container */}
-          <div className="w-full h-full flex items-center justify-center overflow-y-auto overflow-x-hidden px-8 scrollbar-thin scrollbar-thumb-gray-400 scrollbar-track-transparent">
-            <span
-              className="text-gray-800 font-bold text-center leading-relaxed break-words hyphens-auto"
-              style={{
-                fontSize: "clamp(2.2rem, 5vw + 1vh, 7rem)",
-                lineHeight: "1.4",
-              }}
-            >
-              {frontContent}
-            </span>
-          </div>
-        </div>
+/** Shared style of both faces (inline because `index.css` is a static, pre-built Tailwind bundle). */
+const FACE_STYLE: CSSProperties = {
+  position: "absolute",
+  inset: 0,
+  width: "100%",
+  height: "100%",
+  boxSizing: "border-box",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  alignItems: "center",
+  padding: "32px",
+  backgroundColor: "white",
+  borderRadius: 24,
+  border: "6px solid #49bbbd",
+  boxShadow: "0 25px 60px rgba(73, 187, 189, 0.3)",
+  backfaceVisibility: "hidden",
+  WebkitBackfaceVisibility: "hidden",
+};
 
-        {/* --- BACK SIDE --- */}
-        <div
-          className="absolute inset-0 w-full h-full bg-white rounded-3xl shadow-2xl flex items-center justify-center p-6 md:p-10"
-          style={{
-            backfaceVisibility: "hidden",
-            WebkitBackfaceVisibility: "hidden",
-            transform: "rotateY(180deg)",
-            border: "6px solid #49bbbd",
-            boxShadow: "0 25px 60px rgba(73, 187, 189, 0.3)",
-          }}
-        >
-          {/* Scrollable content container */}
-          <div className="w-full h-full flex items-center justify-center overflow-y-auto overflow-x-hidden px-8 scrollbar-thin scrollbar-thumb-gray-400 scrollbar-track-transparent">
-            <span
-              className="text-blue-600 font-bold text-center leading-relaxed break-words hyphens-auto"
-              style={{
-                fontSize: "clamp(2.2rem, 5vw + 1vh, 7rem)",
-                lineHeight: "1.4",
-              }}
-            >
-              {backContent}
-            </span>
-          </div>
-        </div>
+/** Scrollable text block inside a face: long answers scroll instead of overflowing the card. */
+const TEXT_STYLE: CSSProperties = {
+  width: "100%",
+  maxHeight: "100%",
+  overflowY: "auto",
+  overflowX: "hidden",
+  textAlign: "center",
+  fontWeight: 700,
+  fontSize: "clamp(1.5rem, 1.1rem + 1.6vw, 3rem)",
+  lineHeight: 1.4,
+  wordBreak: "break-word",
+  hyphens: "auto",
+};
+
+/**
+ * 3D flip card showing the front/back of one flashcard; clicking toggles the side.
+ * Fills its parent frame, which must have an explicit height.
+ * @param props - Face texts, flip state and the click handler.
+ */
+const FlipCard: React.FC<FlipCardProps> = ({ frontContent, backContent, isFlipped, onClick }) => (
+  <div style={{ width: "100%", height: "100%", perspective: "1000px" }}>
+    <div
+      onClick={onClick}
+      style={{
+        position: "relative",
+        width: "100%",
+        height: "100%",
+        cursor: "pointer",
+        transition: "transform 0.5s",
+        transformStyle: "preserve-3d",
+        transform: isFlipped ? "rotateY(180deg)" : "rotateY(0deg)",
+      }}
+      data-testid="flashcard-flip-card"
+    >
+      <div style={FACE_STYLE} data-testid="flashcard-front">
+        <div style={{ ...TEXT_STYLE, color: "#1f2937" }}>{frontContent}</div>
+      </div>
+      <div style={{ ...FACE_STYLE, transform: "rotateY(180deg)" }} data-testid="flashcard-back">
+        <div style={{ ...TEXT_STYLE, color: "#2563eb" }}>{backContent}</div>
       </div>
     </div>
-  );
-};
+  </div>
+);
 
 export default FlipCard;

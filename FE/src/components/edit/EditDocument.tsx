@@ -8,6 +8,7 @@ import { Trash2, Save, Undo2, AlertTriangle } from "lucide-react";
 import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
 import { toErrorMessage } from "../create/quiz/quizApiMappers";
+import VisibilityToggle from "../shared/VisibilityToggle";
 import DocumentContentFields, {
   type DocumentFieldErrors,
   validateDocumentFields,
@@ -30,6 +31,9 @@ interface DocumentForm {
   description: string;
   content: string;
   fileUrl: string;
+  isPublic: boolean;
+  /** Read-only course binding (helper text of the visibility switch; never sent). */
+  courseId: string | null;
 }
 
 /** Maps a backend document (text stored in `extractedText`) to form values. */
@@ -38,6 +42,8 @@ const toForm = (dto: MaterialDto): DocumentForm => ({
   description: dto.description ?? "",
   content: dto.extractedText ?? "",
   fileUrl: dto.fileUrl ?? "",
+  isPublic: dto.isPublic,
+  courseId: dto.courseId,
 });
 
 /** Serializes trimmed form values for unsaved-change detection. */
@@ -47,6 +53,7 @@ const snapshot = (form: DocumentForm) =>
     description: form.description.trim(),
     content: form.content,
     fileUrl: form.fileUrl.trim(),
+    isPublic: form.isPublic,
   });
 
 /**
@@ -54,7 +61,7 @@ const snapshot = (form: DocumentForm) =>
  * @param props - Document ID, navigation callbacks and the parent's unsaved-check ref.
  */
 export default function DocumentEditor({ contentId, onBack, onSuccess, onDeleted, onCheckUnsavedRef }: DocumentEditorProps) {
-  const [form, setForm] = useState<DocumentForm>({ title: "", description: "", content: "", fileUrl: "" });
+  const [form, setForm] = useState<DocumentForm>({ title: "", description: "", content: "", fileUrl: "", isPublic: false, courseId: null });
   const [titleError, setTitleError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<DocumentFieldErrors>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -123,7 +130,7 @@ export default function DocumentEditor({ contentId, onBack, onSuccess, onDeleted
   }, [hasUnsavedChanges]);
 
   /** Updates one form field and clears the related validation error. */
-  const updateField = (field: keyof DocumentForm, value: string) => {
+  const updateField = (field: "title" | "description" | "content" | "fileUrl", value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     if (field === "title") setTitleError("");
     else setFieldErrors({});
@@ -155,6 +162,7 @@ export default function DocumentEditor({ contentId, onBack, onSuccess, onDeleted
         description: form.description.trim(),
         content: form.content,
         fileUrl: form.fileUrl.trim(),
+        isPublic: form.isPublic,
       });
       applyDto(updated);
       alert("Changes saved successfully!");
@@ -216,6 +224,14 @@ export default function DocumentEditor({ contentId, onBack, onSuccess, onDeleted
           <Label>Description</Label>
           <Textarea value={form.description} onChange={(e) => updateField("description", e.target.value)} className="min-h-[120px] rounded-[12px]" placeholder="Describe your document..." data-testid="document-description-input" />
         </div>
+
+        <VisibilityToggle
+          checked={form.isPublic}
+          onChange={(isPublic) => setForm((prev) => ({ ...prev, isPublic }))}
+          courseId={form.courseId}
+          disabled={isSaving}
+          testIdPrefix="document"
+        />
 
         <DocumentContentFields
           content={form.content}

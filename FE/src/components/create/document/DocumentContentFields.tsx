@@ -24,11 +24,16 @@ export interface DocumentFieldErrors {
  */
 export const validateDocumentFields = (content: string, fileUrl: string): DocumentFieldErrors => {
   const url = fileUrl.trim();
+  // Relative paths such as "/files/x.pdf" would open the app itself instead of a resource
+  if (url && !/^https?:\/\/\S+$/i.test(url)) {
+    return {
+      fileUrl: url.startsWith("/")
+        ? "Relative paths are not supported. Enter a full URL (https://...) or leave the field empty."
+        : "Enter a full URL starting with http:// or https:// (no spaces), or leave the field empty.",
+    };
+  }
   if (!content.trim() && !url) {
     return { content: "Please enter the document content or provide an external link." };
-  }
-  if (url && !/^https?:\/\//i.test(url)) {
-    return { fileUrl: "The link must start with http:// or https://." };
   }
   return {};
 };
@@ -122,7 +127,7 @@ export default function DocumentContentFields({
         <Input
           value={fileUrl}
           onChange={(e) => onFileUrlChange(e.target.value)}
-          placeholder="https://example.com/lecture.pdf"
+          placeholder="https://example.com/resource"
           className={`h-[50px] rounded-[12px] ${errors.fileUrl ? "border-red-500" : ""}`}
           data-testid="document-url-input"
         />

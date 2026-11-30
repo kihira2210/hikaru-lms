@@ -10,6 +10,10 @@ export interface LoadedQuiz {
   title: string;
   description: string | null;
   questions: Question[];
+  creatorId: string;
+  courseId: string | null;
+  /** Backend edit permission of the caller (see `canEditContent`). */
+  canEdit?: boolean;
 }
 
 /**
@@ -22,6 +26,9 @@ const toLoadedQuiz = (dto: QuizDto): LoadedQuiz => ({
   title: dto.title,
   description: dto.description,
   questions: mapQuizDtoToQuestions(dto),
+  creatorId: dto.creatorId,
+  courseId: dto.courseId,
+  canEdit: dto.canEdit,
 });
 
 /**

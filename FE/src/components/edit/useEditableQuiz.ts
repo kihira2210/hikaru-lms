@@ -12,6 +12,7 @@ import type { Question } from "../create/quiz/quiz.types";
 /** Snapshot of the editable fields, used for unsaved-change detection. */
 interface EditableSnapshot {
   title: string;
+  isPublic: boolean;
   questions: Question[];
 }
 
@@ -41,6 +42,7 @@ const serialize = (snapshot: EditableSnapshot) => JSON.stringify(snapshot);
  */
 export function useEditableQuiz(contentId: string) {
   const [title, setTitle] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -56,8 +58,9 @@ export function useEditableQuiz(contentId: string) {
     const mapped = mapQuizDtoToQuestions(dto);
     persistedIdsRef.current = collectPersistedIds(dto);
     metaRef.current = toPreservedMeta(dto);
-    initialRef.current = serialize({ title: dto.title, questions: mapped });
+    initialRef.current = serialize({ title: dto.title, isPublic: dto.isPublic, questions: mapped });
     setTitle(dto.title);
+    setIsPublic(dto.isPublic);
     setQuestions(mapped);
   }, []);
 
@@ -81,8 +84,8 @@ export function useEditableQuiz(contentId: string) {
 
   /** True when the title or any question differs from the last loaded/saved state. */
   const hasUnsavedChanges = useCallback(
-    () => initialRef.current !== null && initialRef.current !== serialize({ title, questions }),
-    [title, questions]
+    () => initialRef.current !== null && initialRef.current !== serialize({ title, isPublic, questions }),
+    [title, isPublic, questions]
   );
 
   /**
@@ -95,7 +98,7 @@ export function useEditableQuiz(contentId: string) {
     try {
       // 1. Keep real DB IDs, strip temporary client UUIDs
       const payload = mapQuestionsToQuizPayload(
-        { ...metaRef.current, title },
+        { ...metaRef.current, title, isPublic },
         questions,
         persistedIdsRef.current
       );
@@ -109,7 +112,7 @@ export function useEditableQuiz(contentId: string) {
     } finally {
       setIsSaving(false);
     }
-  }, [contentId, title, questions, applyDto]);
+  }, [contentId, title, isPublic, questions, applyDto]);
 
   /**
    * Deletes the quiz through DELETE /content/:id.
@@ -134,6 +137,10 @@ export function useEditableQuiz(contentId: string) {
   return {
     title,
     setTitle,
+    isPublic,
+    setIsPublic,
+    /** Course the quiz belongs to (helper text of the visibility switch). */
+    courseId: metaRef.current.courseId ?? null,
     questions,
     setQuestions,
     isLoading,

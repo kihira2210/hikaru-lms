@@ -86,7 +86,7 @@ export default function UserProfile({ onNavigate, onSignOut, currentUser, isAdmi
                   {formData.email}
                 </p>
                 <p className="font-['Poppins',sans-serif] text-[16px] text-[#49bbbd]">
-                  {isAdmin ? "Platform Administrator" : "Student"}
+                  {isAdmin ? "Platform Administrator" : "User"}
                 </p>
               </div>
             </div>

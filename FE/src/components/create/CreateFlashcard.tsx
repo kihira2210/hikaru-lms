@@ -8,6 +8,7 @@ import { contentApi } from "../../services/contentApi";
 import { mapCardsToFlashcardPayload } from "../../services/contentMappers";
 import { toErrorMessage } from "./quiz/quizApiMappers";
 import type { FlashcardCard } from "../../types/content";
+import VisibilityToggle, { useCreateVisibility } from "../shared/VisibilityToggle";
 import FlashcardCardFields, { createEmptyCard, type CardErrors } from "./flashcard/FlashcardCardFields";
 
 type UnsavedCheckFunction = () => boolean;
@@ -42,6 +43,7 @@ const validateCards = (cards: FlashcardCard[]) => {
  * @param props - Navigation callbacks and the parent's unsaved-check/reset refs.
  */
 export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuccess, courseId }: FlashcardProps) {
+  const [isPublic, setIsPublic] = useCreateVisibility(courseId);
   const [title, setTitle] = useState("");
   const [titleError, setTitleError] = useState("");
   const [description, setDescription] = useState("");
@@ -72,6 +74,7 @@ export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuc
 
   /** Clears the whole form back to a single blank card. */
   const resetAllData = useCallback(() => {
+    setIsPublic(false);
     setTitle("");
     setTitleError("");
     setDescription("");
@@ -126,7 +129,7 @@ export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuc
     setSubmitError(null);
     try {
       const payload = mapCardsToFlashcardPayload(
-        { title, description: description.trim() || undefined, courseId: courseId || undefined },
+        { title, description: description.trim() || undefined, courseId: courseId || undefined, isPublic },
         cards
       );
       const created = await contentApi.createFlashcard(payload);
@@ -176,6 +179,8 @@ export default function Flashcard({ onCheckUnsavedDataRef, onResetDataRef, onSuc
             data-testid="flashcard-description-input"
           />
         </div>
+
+        <VisibilityToggle checked={isPublic} onChange={setIsPublic} courseId={courseId} disabled={isSubmitting} testIdPrefix="flashcard" />
 
         {cards.map((card, index) => (
           <div

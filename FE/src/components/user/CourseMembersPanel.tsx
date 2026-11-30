@@ -8,12 +8,15 @@ import { Input } from "../ui/input";
 import { Alert, AlertDescription } from "../ui/alert";
 import { errorMessage } from "../shared/ModalShell";
 import { orgApi, type CourseMemberDto, type CourseMemberRole } from "../../services/orgApi";
+import { COURSE_ROLE_COLORS, COURSE_ROLE_LABELS } from "../../services/permissions";
 
 interface CourseMembersPanelProps {
   orgId: string;
   courseId: string;
   /** True for the course Owner: enables add / role switch / remove actions. */
   canManageMembers: boolean;
+  /** Called after a roster mutation (e.g. to refresh member counts). */
+  onChanged?: () => void;
 }
 
 const FONT = "font-['Poppins',sans-serif]";
@@ -26,7 +29,7 @@ const MEMBER_ROLE_LABELS: Record<CourseMemberRole, string> = { STUDENT: "Student
  * form, a Student ↔ Co-Instructor switcher and a remove action per member.
  * @param props - Course identifiers and whether the caller owns the course.
  */
-export default function CourseMembersPanel({ orgId, courseId, canManageMembers }: CourseMembersPanelProps) {
+export default function CourseMembersPanel({ orgId, courseId, canManageMembers, onChanged }: CourseMembersPanelProps) {
   const [members, setMembers] = useState<CourseMemberDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +61,7 @@ export default function CourseMembersPanel({ orgId, courseId, canManageMembers }
       await action();
       toast.success(success);
       await load();
+      onChanged?.();
       return true;
     } catch (err) {
       toast.error(errorMessage(err, "The member update failed."));
@@ -82,6 +86,8 @@ export default function CourseMembersPanel({ orgId, courseId, canManageMembers }
   };
 
   const roleOf = (member: CourseMemberDto): CourseMemberRole => (member.role === "TEACHER" ? "TEACHER" : "STUDENT");
+  /** Owners (organization owner / course creator) have a fixed role and cannot be removed. */
+  const isOwnerRow = (member: CourseMemberDto) => member.isOwner === true || member.role === "OWNER";
 
   return (
     <div data-testid="course-members-panel">
@@ -128,7 +134,11 @@ export default function CourseMembersPanel({ orgId, courseId, canManageMembers }
               </div>
               <div className="flex items-center gap-3">
                 {member.status !== "ACTIVE" && <Badge variant="secondary">{member.status}</Badge>}
-                {canManageMembers ? (
+                {isOwnerRow(member) ? (
+                  <Badge style={{ background: COURSE_ROLE_COLORS.OWNER }} data-testid={`member-owner-badge-${member.id}`}>
+                    {COURSE_ROLE_LABELS.OWNER}
+                  </Badge>
+                ) : canManageMembers ? (
                   <select
                     value={roleOf(member)}
                     disabled={busyId === member.id}
@@ -145,7 +155,7 @@ export default function CourseMembersPanel({ orgId, courseId, canManageMembers }
                 ) : (
                   <Badge className={roleOf(member) === "TEACHER" ? "bg-[#545ae8]" : "bg-[#49bbbd]"}>{MEMBER_ROLE_LABELS[roleOf(member)]}</Badge>
                 )}
-                {canManageMembers && (
+                {canManageMembers && !isOwnerRow(member) && (
                   <Button
                     variant="outline"
                     size="sm"

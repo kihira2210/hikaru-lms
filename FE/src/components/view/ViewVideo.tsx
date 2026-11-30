@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { Button } from "../ui/button";
-import { Video, Edit, Undo2 } from "lucide-react";
+import { Video, Undo2 } from "lucide-react";
 import YouTubeEduPlayer from "../shared/YoutubeEduPlayer";
 import NavigationHeader from "../shared/NavigationHeader";
-import EditContentModal from "../shared/EditContentModal";
-import VideoEditor from "../edit/EditVideo";
+import EditContentButton from "../shared/EditContentButton";
+import { canEditContent } from "../../services/permissions";
 import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
 import { extractYouTubeId } from "../../utils/youtube";
@@ -21,7 +21,7 @@ import {
 interface VideoViewerProps {
   contentId: string;
   onBack: () => void;
-  /** Accepted for API compatibility with other viewers; editing happens in the inline modal. */
+  /** Opens the full-screen video editor (shown only to users allowed to edit). */
   onEdit?: (id: string) => void;
   onNavigate: (page: string) => void;
   onSignOut: () => void;
@@ -32,15 +32,13 @@ interface VideoViewerProps {
 const BREADCRUMB_LINK_CLASS = "font-['Poppins',sans-serif] text-[16px] text-[#696984] hover:text-[#49bbbd] cursor-pointer";
 
 /**
- * Video watch page backed by GET /content/material/:id (YouTube link in `fileUrl`), with an inline edit modal.
+ * Video watch page backed by GET /content/material/:id (YouTube link in `fileUrl`), with an Edit action for authorized users.
  * @param props - Video ID plus navigation, sign-out and current user info for the header.
  */
-export default function VideoViewer({ contentId, onBack, onNavigate, onSignOut, currentUser, isAdmin = false }: VideoViewerProps) {
+export default function VideoViewer({ contentId, onBack, onEdit, onNavigate, onSignOut, currentUser, isAdmin = false }: VideoViewerProps) {
   const [video, setVideo] = useState<MaterialDto | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const unsavedCheckRef = useRef<(() => boolean) | null>(null);
 
   /** Fetches the video from the backend and rejects non-video materials. */
   const loadVideo = useCallback(async () => {
@@ -60,24 +58,6 @@ export default function VideoViewer({ contentId, onBack, onNavigate, onSignOut, 
   useEffect(() => {
     void loadVideo();
   }, [loadVideo]);
-
-  /** Closes the edit modal, asking for confirmation when the editor has pending changes. */
-  const handleCloseModal = () => {
-    if (unsavedCheckRef.current?.() && !window.confirm("You have unsaved changes. Are you sure you want to close?")) return;
-    setIsEditModalOpen(false);
-  };
-
-  /** Closes the modal and reloads the video after a successful save. */
-  const handleEditSuccess = () => {
-    setIsEditModalOpen(false);
-    void loadVideo();
-  };
-
-  /** Leaves the viewer once the video has been deleted from inside the modal. */
-  const handleDeleted = () => {
-    setIsEditModalOpen(false);
-    onBack();
-  };
 
   if (isLoading && !video) {
     return <div className="p-10 text-center text-[#2f327d] font-medium" data-testid="video-view-loading">Loading video...</div>;
@@ -160,34 +140,15 @@ export default function VideoViewer({ contentId, onBack, onNavigate, onSignOut, 
                     <p className="font-['Poppins',sans-serif] text-[18px] text-[#696984] leading-relaxed">{video.description}</p>
                   )}
                 </div>
-                <Button
-                  onClick={() => setIsEditModalOpen(true)}
-                  className="bg-[#e63946] hover:bg-[#c72736] text-white rounded-[12px] cursor-pointer ml-4"
-                  data-testid="video-edit-button"
-                >
-                  <Edit className="w-4 h-4 mr-2" /> Edit Video
-                </Button>
+                {onEdit && canEditContent(video) && (
+                  <EditContentButton onClick={() => onEdit(video.id)} label="Edit Video" testId="video-edit-button" className="ml-4" />
+                )}
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      {isEditModalOpen && (
-        <EditContentModal
-          title="Edit Video"
-          subtitle="Update your video details below. Changes will be saved to your library."
-          onClose={handleCloseModal}
-        >
-          <VideoEditor
-            contentId={contentId}
-            onBack={handleCloseModal}
-            onSuccess={handleEditSuccess}
-            onDeleted={handleDeleted}
-            onCheckUnsavedRef={unsavedCheckRef}
-          />
-        </EditContentModal>
-      )}
     </>
   );
 }

@@ -6,6 +6,8 @@ import { Alert, AlertDescription } from "../ui/alert";
 import NavigationHeader from "../shared/NavigationHeader";
 import RelatedStudyMaterial, { StudyItem } from "../shared/RelatedStudyMaterial";
 import { RecommendedMaterial } from "../../services/apiClient";
+import EditContentButton from "../shared/EditContentButton";
+import { canEditContent } from "../../services/permissions";
 import QuizNavigationPanel, { isAnswered } from "./quiz-analysis/QuizNavigationPanel";
 import AttemptAnalysisPanel from "./quiz-analysis/AttemptAnalysisPanel";
 import QuizResultSummary from "./quiz-analysis/QuizResultSummary";
@@ -18,7 +20,8 @@ import { MATERIAL_ROUTES, toStudyItems } from "./quiz-analysis/analysisMappers";
 interface ViewQuizProps {
   contentId: string;
   onBack: () => void;
-  onEdit: (id: string) => void;
+  /** Opens the full-screen quiz editor (EditQuiz); shown only to users allowed to edit. */
+  onEdit?: (id: string) => void;
   /** Selects the admin or learner navigation menu (defaults to admin). */
   isAdmin?: boolean;
 }
@@ -27,7 +30,7 @@ const QUIZ_COLOR = "#007BFF";
 
 /** Static study links shown before an AI diagnosis is available. */
 const DEFAULT_STUDY_ITEMS: StudyItem[] = [
-  { label: "Variable Declaration Guide (PDF)", href: "/files/L%E1%BB%97%20tr%C3%ACnh%203.5%20n%C4%83m%20KHMT%20(1).pdf" },
+  { label: "MDN: JavaScript Data Structures", href: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Data_structures" },
   { label: "MDN Web Docs: Data Types", href: "https://developer.mozilla.org" },
 ];
 
@@ -36,7 +39,7 @@ const DEFAULT_STUDY_ITEMS: StudyItem[] = [
  * backend (POST /content/:id/attempt) and the persisted attempt can then be diagnosed
  * by the AI advisor, which recommends review materials.
  */
-export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, currentUser, isAdmin = true }: ViewQuizProps & any) {
+export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSignOut, currentUser, isAdmin = true }: ViewQuizProps & any) {
   const { quiz, isLoading, error: loadError, reload } = useQuizLoader(contentId);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [userAnswers, setUserAnswers] = useState<UserAnswers>({});
@@ -112,14 +115,18 @@ export default function ViewQuiz({ contentId, onBack, onNavigate, onSignOut, cur
         isAdmin={isAdmin}
       />
 
-      <div className="max-w-[1200px] mx-auto w-full px-8 pt-8">
+      <div className="max-w-[1200px] mx-auto w-full px-8 pt-8 flex items-center justify-between gap-4">
         <Button
           onClick={onBack}
           variant="outline"
           className="h-[50px] px-8 rounded-[12px] border-gray-400 text-gray-600 hover:bg-gray-100 cursor-pointer"
+          data-testid="quiz-view-back-btn"
         >
           <Undo2 className="w-5 h-5 mr-2" /> Back to Course
         </Button>
+        {onEdit && canEditContent(quiz) && (
+          <EditContentButton onClick={() => onEdit(quiz.id)} label="Edit Quiz" testId="quiz-edit-button" />
+        )}
       </div>
 
       <div className="flex-1 p-8 max-w-[1200px] mx-auto w-full grid grid-cols-1 md:grid-cols-[1fr,320px] gap-8">

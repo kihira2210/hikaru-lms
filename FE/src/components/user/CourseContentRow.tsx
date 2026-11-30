@@ -4,6 +4,7 @@ import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
 import type { LibraryItem } from "../shared/useContentLibrary";
+import { EDIT_ACCENT } from "../shared/EditContentButton";
 import { CONTENT_TYPE_META, formatItemCount } from "../shared/contentTypeMeta";
 
 interface CourseContentRowProps {
@@ -64,6 +65,7 @@ export default function CourseContentRow({ item, position, completed, onOpen, on
           <Button
             variant="outline"
             className="h-[50px] rounded-[12px]"
+            style={{ color: EDIT_ACCENT, borderColor: EDIT_ACCENT }}
             onClick={(e: MouseEvent) => {
               e.stopPropagation();
               onEdit(item);

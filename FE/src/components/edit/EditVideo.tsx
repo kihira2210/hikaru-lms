@@ -9,6 +9,7 @@ import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
 import { validateYouTubeUrl } from "../../utils/youtube";
 import { toErrorMessage } from "../create/quiz/quizApiMappers";
+import VisibilityToggle from "../shared/VisibilityToggle";
 import YouTubeUrlField from "../create/video/YouTubeUrlField";
 
 interface VideoEditorProps {
@@ -27,6 +28,9 @@ interface VideoForm {
   title: string;
   description: string;
   youtubeUrl: string;
+  isPublic: boolean;
+  /** Read-only course binding (helper text of the visibility switch; never sent). */
+  courseId: string | null;
 }
 
 /** Maps a backend video (YouTube link stored in `fileUrl`) to form values. */
@@ -34,18 +38,25 @@ const toForm = (dto: MaterialDto): VideoForm => ({
   title: dto.title,
   description: dto.description ?? "",
   youtubeUrl: dto.fileUrl,
+  isPublic: dto.isPublic,
+  courseId: dto.courseId,
 });
 
 /** Serializes trimmed form values for unsaved-change detection. */
 const snapshot = (form: VideoForm) =>
-  JSON.stringify({ title: form.title.trim(), description: form.description.trim(), youtubeUrl: form.youtubeUrl.trim() });
+  JSON.stringify({
+    title: form.title.trim(),
+    description: form.description.trim(),
+    youtubeUrl: form.youtubeUrl.trim(),
+    isPublic: form.isPublic,
+  });
 
 /**
  * YouTube video editor backed by GET/PUT /content/material/:id and DELETE /content/:id.
  * @param props - Video ID, navigation callbacks and the parent's unsaved-check ref.
  */
 export default function VideoEditor({ contentId, onBack, onSuccess, onDeleted, onCheckUnsavedRef }: VideoEditorProps) {
-  const [form, setForm] = useState<VideoForm>({ title: "", description: "", youtubeUrl: "" });
+  const [form, setForm] = useState<VideoForm>({ title: "", description: "", youtubeUrl: "", isPublic: false, courseId: null });
   const [errors, setErrors] = useState<{ title?: string; youtube?: string }>({});
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -112,7 +123,7 @@ export default function VideoEditor({ contentId, onBack, onSuccess, onDeleted, o
     return () => window.removeEventListener("beforeunload", handleBeforeUnload);
   }, [hasUnsavedChanges]);
 
-  const updateField = (field: keyof VideoForm, value: string) => {
+  const updateField = (field: "title" | "description" | "youtubeUrl", value: string) => {
     setForm((prev) => ({ ...prev, [field]: value }));
     setErrors((prev) => ({ ...prev, [field === "youtubeUrl" ? "youtube" : field]: undefined }));
   };
@@ -143,6 +154,7 @@ export default function VideoEditor({ contentId, onBack, onSuccess, onDeleted, o
         title: form.title.trim(),
         description: form.description.trim(),
         youtubeUrl: form.youtubeUrl.trim(),
+        isPublic: form.isPublic,
       });
       applyDto(updated);
       alert("Changes saved successfully!");
@@ -205,6 +217,14 @@ export default function VideoEditor({ contentId, onBack, onSuccess, onDeleted, o
         </div>
 
         <YouTubeUrlField value={form.youtubeUrl} error={errors.youtube} onChange={(value) => updateField("youtubeUrl", value)} />
+
+        <VisibilityToggle
+          checked={form.isPublic}
+          onChange={(isPublic) => setForm((prev) => ({ ...prev, isPublic }))}
+          courseId={form.courseId}
+          disabled={isSaving}
+          testIdPrefix="video"
+        />
       </Card>
 
       {actionError && <p role="alert" className="mt-6 text-sm text-center" style={{ color: "red" }} data-testid="video-edit-error">{actionError}</p>}

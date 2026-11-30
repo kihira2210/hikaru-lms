@@ -12,9 +12,10 @@ type PreservedMeta = Pick<FlashcardPayloadDto, "courseId" | "topicTag">;
  * Serializes the editable fields for cheap unsaved-change detection.
  * Blank cards are ignored because they are dropped on save anyway.
  */
-const snapshot = (title: string, description: string, cards: FlashcardCard[]) =>
+const snapshot = (title: string, description: string, cards: FlashcardCard[], isPublic: boolean) =>
   JSON.stringify({
     title: title.trim(),
+    isPublic,
     description: description.trim(),
     cards: cards
       .map((c) => ({ front: c.front.trim(), back: c.back.trim() }))
@@ -29,6 +30,7 @@ const snapshot = (title: string, description: string, cards: FlashcardCard[]) =>
 export function useEditableFlashcard(contentId: string) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [isPublic, setIsPublic] = useState(false);
   const [cards, setCards] = useState<FlashcardCard[]>([createEmptyCard()]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -43,8 +45,9 @@ export function useEditableFlashcard(contentId: string) {
     const loadedCards = mapFlashcardDtoToCards(dto);
     const loadedDescription = dto.description ?? "";
     metaRef.current = { courseId: dto.courseId ?? undefined, topicTag: dto.topicTag ?? undefined };
-    initialRef.current = snapshot(dto.title, loadedDescription, loadedCards);
+    initialRef.current = snapshot(dto.title, loadedDescription, loadedCards, dto.isPublic);
     setTitle(dto.title);
+    setIsPublic(dto.isPublic);
     setDescription(loadedDescription);
     setCards(loadedCards.length > 0 ? loadedCards : [createEmptyCard()]);
   }, []);
@@ -78,8 +81,8 @@ export function useEditableFlashcard(contentId: string) {
 
   /** Reports whether the current fields differ from the last loaded/saved deck. */
   const hasUnsavedChanges = useCallback(
-    () => initialRef.current !== null && snapshot(title, description, cards) !== initialRef.current,
-    [title, description, cards]
+    () => initialRef.current !== null && snapshot(title, description, cards, isPublic) !== initialRef.current,
+    [title, description, cards, isPublic]
   );
 
   /**
@@ -91,7 +94,7 @@ export function useEditableFlashcard(contentId: string) {
     setActionError(null);
     try {
       const payload = mapCardsToFlashcardPayload(
-        { title, description: description.trim() || undefined, ...metaRef.current },
+        { title, description: description.trim() || undefined, ...metaRef.current, isPublic },
         cards
       );
       applyDto(await contentApi.updateFlashcard(contentId, payload));
@@ -128,6 +131,10 @@ export function useEditableFlashcard(contentId: string) {
     setTitle,
     description,
     setDescription,
+    isPublic,
+    setIsPublic,
+    /** Course the deck belongs to (helper text of the visibility switch). */
+    courseId: metaRef.current.courseId ?? null,
     cards,
     setCards,
     isLoading,

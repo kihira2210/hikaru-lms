@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import NavigationHeader from "../shared/NavigationHeader";
@@ -12,12 +12,12 @@ import { contentApi } from "../../services/contentApi";
 import type { LibraryItem } from "../shared/useContentLibrary";
 import { CONTENT_TYPE_META } from "../shared/contentTypeMeta";
 import { errorMessage } from "../shared/ModalShell";
-import type { ContentKind } from "../../types/content";
 import CourseContentRow from "./CourseContentRow";
 import CourseMembersPanel from "./CourseMembersPanel";
-import HistoryContentPanel from "./HistoryContentPanel";
+import CourseInviteCode from "./CourseInviteCode";
+import { EDIT_ROUTES } from "../edit/ContentEditorPage";
 import { useCourseDetail } from "./useCourseDetail";
-import { COURSE_ROLE_COLORS, COURSE_ROLE_LABELS, canManageCourse } from "../../services/permissions";
+import { COURSE_ROLE_COLORS, COURSE_ROLE_LABELS, canEditContent, canManageCourse } from "../../services/permissions";
 
 /** Course summary handed over by the homepage / course list screens. */
 interface CourseSummary {
@@ -52,14 +52,19 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
   const courseId = course?.id != null ? String(course.id) : null;
   const { meta, items, attemptedQuizIds, isLoading, error, reload, removeItem } = useCourseDetail(courseId, course?.orgId);
   const [tab, setTab] = useState<CourseTab>("materials");
-  const [editing, setEditing] = useState<{ id: string; kind: ContentKind } | null>(null);
-  const unsavedCheckRef = useRef<(() => boolean) | null>(null);
   const myRole = meta?.myRole ?? null;
   const canManage = canManageCourse(myRole);
+  // Locally rotated invite code (null = use the value loaded with the course)
+  const [inviteCode, setInviteCode] = useState<string | null>(null);
+  useEffect(() => setInviteCode(null), [meta?.id, meta?.inviteCode]);
+  const shownInviteCode = inviteCode ?? meta?.inviteCode ?? null;
 
   const quizzes = useMemo(() => items.filter((i) => i.kind === "quiz"), [items]);
   const completedQuizzes = quizzes.filter((q) => attemptedQuizIds.has(q.id)).length;
   const progress = quizzes.length > 0 ? (completedQuizzes / quizzes.length) * 100 : 0;
+
+  /** Owners / Co-Instructors may edit every material of this course; others only their own (Table 5.9). */
+  const canEditCourseItem = (item: LibraryItem) => canEditContent({ ...item, courseId: item.courseId ?? courseId }, undefined, myRole);
 
   /** Opens the matching viewer for a material. */
   const handleOpen = (item: LibraryItem) => onNavigate(CONTENT_TYPE_META[item.kind].viewRoute, item.id);
@@ -74,13 +79,6 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
     } catch (err) {
       toast.error(errorMessage(err, "Failed to delete the content."));
     }
-  };
-
-  /** Leaves the inline editor and refreshes the materials. */
-  const closeEditor = () => {
-    unsavedCheckRef.current = null;
-    setEditing(null);
-    void reload();
   };
 
   const stats = [
@@ -114,8 +112,8 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
             position={index + 1}
             completed={item.kind === "quiz" && attemptedQuizIds.has(item.id)}
             onOpen={handleOpen}
-            onEdit={canManage ? (row) => setEditing({ id: row.id, kind: row.kind }) : undefined}
-            onDelete={canManage ? (row) => void handleDelete(row) : undefined}
+            onEdit={canEditCourseItem(item) ? (row) => onNavigate(EDIT_ROUTES[row.kind], row.id) : undefined}
+            onDelete={canEditCourseItem(item) ? (row) => void handleDelete(row) : undefined}
           />
         ))}
       </div>
@@ -133,26 +131,6 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
       {label}
     </button>
   );
-
-  if (editing) {
-    return (
-      <div className="min-h-screen bg-white">
-        <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="course" currentUser={currentUser} isAdmin={false} />
-        <div className="max-w-[1680px] mx-auto px-[120px] py-16">
-          <HistoryContentPanel
-            mode="edit"
-            kind={editing.kind}
-            contentId={editing.id}
-            onBack={closeEditor}
-            onEdit={(id, kind) => setEditing({ id, kind })}
-            unsavedCheckRef={unsavedCheckRef}
-            onNavigate={onNavigate}
-            onSignOut={onSignOut}
-          />
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -181,7 +159,15 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
                 <div className="flex items-center gap-2 mb-4" style={{ flexWrap: "wrap" }}>
                   {(meta?.organization?.name ?? course?.organization) && <Badge className="bg-[#49bbbd]">{meta?.organization?.name ?? course?.organization}</Badge>}
                   {myRole && <Badge style={{ background: COURSE_ROLE_COLORS[myRole] }} data-testid="course-my-role">{COURSE_ROLE_LABELS[myRole]}</Badge>}
-                  {canManage && meta?.inviteCode && <Badge variant="outline" data-testid="course-invite-code">Invite code: {meta.inviteCode}</Badge>}
+                  {canManage && meta && shownInviteCode && (
+                    <CourseInviteCode
+                      orgId={meta.organizationId}
+                      courseId={meta.id}
+                      inviteCode={shownInviteCode}
+                      canRegenerate={myRole === "OWNER"}
+                      onChanged={setInviteCode}
+                    />
+                  )}
                 </div>
                 <h1 className={`${FONT} text-[44px] text-[#2f327d] mb-4`} data-testid="course-title">{meta?.title ?? course?.title ?? "Course"}</h1>
                 <div className="mb-6">
@@ -216,7 +202,7 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
             {meta && myRole && tabButton("members", "Members")}
           </div>
           {tab === "members" && meta && myRole ? (
-            <CourseMembersPanel orgId={meta.organizationId} courseId={meta.id} canManageMembers={myRole === "OWNER"} />
+            <CourseMembersPanel orgId={meta.organizationId} courseId={meta.id} canManageMembers={myRole === "OWNER"} onChanged={() => void reload()} />
           ) : (
             renderMaterials()
           )}

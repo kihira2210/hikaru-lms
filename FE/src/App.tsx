@@ -7,7 +7,6 @@ import AuthPage from "./components/AuthPage";
 import AdminOrganizations from "./components/admin/AdminOrganizations";
 import AdminManageUsers from "./components/admin/AdminManageUsers";
 import AdminReport from "./components/admin/AdminReport";
-import UserHomepage from "./components/user/UserHomepage";
 import UserMyOrganization from "./components/user/UserMyOrganization";
 import UserQuickCreate from "./components/user/UserQuickCreate";
 import UserDashboard from "./components/user/UserDashboard";
@@ -16,11 +15,13 @@ import UserLibrary from "./components/user/UserLibrary";
 import UserSettings from "./components/user/UserSettings";
 import CourseDetail from "./components/user/CourseDetail";
 import OrganizationCourses from "./components/user/OrganizationCourses";
+import ContentEditorPage, { EDIT_ROUTES, editKindOf } from "./components/edit/ContentEditorPage";
+import type { ContentKind } from "./types/content";
 import { tokenStorage } from "./services/httpClient";
 
 /** Back-button label of CourseDetail for each origin screen. */
 const COURSE_BACK_LABELS: Record<string, string> = {
-  home: "Back to Home",
+  home: "Back to Dashboard",
   dashboard: "Back to Dashboard",
   "organization-courses": "Back to Organization Courses",
   course: "Back to My Courses",
@@ -47,6 +48,8 @@ export default function App() {
   const [quickCreateCourseId, setQuickCreateCourseId] = useState<string | null>(null);
   // List screen CourseDetail's "Back" button returns to
   const [courseReturnPage, setCourseReturnPage] = useState("home");
+  // Page a full-screen editor returns to (a viewer, CourseDetail, Library or History)
+  const [editorReturnPage, setEditorReturnPage] = useState("home");
 
   const handleSignIn = (role: "admin" | "user", user?: any) => {
     if (user) {
@@ -65,16 +68,20 @@ export default function App() {
     setCurrentPage("signin");
   };
 
+  /** Viewer and editor pages never become a "return to" target of each other. */
+  const isContentPage = (page: string) => page.startsWith("view-") || page.startsWith("edit-");
+
   const navigateTo = (page: string, data?: any) => {
-    if (page.startsWith("view-") && !currentPage.startsWith("view-")) setViewerReturnPage(currentPage);
+    if (page.startsWith("view-") && !isContentPage(currentPage)) setViewerReturnPage(currentPage);
+    if (page.startsWith("edit-") && !currentPage.startsWith("edit-")) setEditorReturnPage(currentPage);
     setCurrentPage(page);
     if (page === "course-detail" && data) {
       setSelectedCourse(data);
       // Remember the list screen the course was opened from (viewers/QuickCreate return here directly)
-      if (!currentPage.startsWith("view-") && currentPage !== "quick-create" && currentPage !== "course-detail") {
+      if (!isContentPage(currentPage) && currentPage !== "quick-create" && currentPage !== "course-detail") {
         setCourseReturnPage(currentPage);
       }
-    } else if (page.startsWith("view-") && data) {
+    } else if (isContentPage(page) && data) {
       setSelectedContentId(String(data));
     } else if (page === "organization-courses" && data) {
       setSelectedOrganization(data);
@@ -107,23 +114,43 @@ export default function App() {
   /** Renders the content viewer for the selected item, or falls back to History. */
   const renderViewer = () => {
     if (!selectedContentId) return <UserHistory {...common} />;
+    /** Every viewer opens the same full-screen editor route of its kind. */
+    const editAs = (kind: ContentKind) => (id: string) => navigateTo(EDIT_ROUTES[kind], id);
     const viewerProps = { ...common, contentId: selectedContentId, onBack: () => setCurrentPage(viewerReturnPage), isAdmin: false };
-    const onEdit = (id: string) => navigateTo("quick-create", id);
     switch (currentPage) {
       case "view-quiz":
-        return <ViewQuiz {...viewerProps} onEdit={onEdit} />;
+        return <ViewQuiz {...viewerProps} onEdit={editAs("quiz")} />;
       case "view-document":
-        return <DocumentViewer {...viewerProps} onEdit={onEdit} />;
+        return <DocumentViewer {...viewerProps} onEdit={editAs("document")} />;
       case "view-video":
-        return <VideoViewer {...viewerProps} />;
+        return <VideoViewer {...viewerProps} onEdit={editAs("video")} />;
       default:
-        return <FlashcardViewer {...viewerProps} />;
+        return <FlashcardViewer {...viewerProps} onEdit={editAs("flashcard")} />;
     }
+  };
+
+  /** Renders the full-screen editor of the selected item. */
+  const renderEditor = (kind: ContentKind) => {
+    if (!selectedContentId) return <UserHistory {...common} />;
+    // After a deletion the viewer we came from no longer exists: go back to its origin instead
+    const afterDelete = editorReturnPage.startsWith("view-") ? viewerReturnPage : editorReturnPage;
+    return (
+      <ContentEditorPage
+        key={selectedContentId}
+        {...common}
+        kind={kind}
+        contentId={selectedContentId}
+        onDone={() => setCurrentPage(editorReturnPage)}
+        onDeleted={() => setCurrentPage(afterDelete)}
+      />
+    );
   };
 
   /** User workspace: learning plus organization/course ownership. */
   const renderUserPage = () => {
     if (currentPage.startsWith("view-")) return renderViewer();
+    const editKind = editKindOf(currentPage);
+    if (editKind) return renderEditor(editKind);
     switch (currentPage) {
       case "dashboard":
         return <UserDashboard {...common} />;
@@ -158,7 +185,8 @@ export default function App() {
       case "profile":
         return settings;
       default:
-        return <UserHomepage {...common} />;
+        // "home" (logo, sign-in) lands on the real-data dashboard; the former mock homepage is gone
+        return <UserDashboard {...common} />;
     }
   };
 

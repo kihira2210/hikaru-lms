@@ -41,6 +41,8 @@ export interface QuestionDto {
 
 /** Full quiz returned by GET/POST/PUT /content/quiz. */
 export interface QuizDto {
+  /** True when the caller may edit/delete this item (creator, course Owner/Co-Instructor or admin). */
+  canEdit?: boolean;
   id: string;
   courseId: string | null;
   creatorId: string;
@@ -77,6 +79,8 @@ export interface QuizMetaPayload {
   title: string;
   description?: string;
   courseId?: string;
+  /** Visible in the public Library (create defaults to false; omitted on update keeps the value). */
+  isPublic?: boolean;
   subject?: string;
   timeLimitMinutes?: number;
   passingScore?: number;
@@ -100,6 +104,8 @@ export interface FlashcardCardDto {
 
 /** Flashcard deck returned by GET/POST/PUT /content/flashcard. */
 export interface FlashcardDto {
+  /** True when the caller may edit/delete this item (creator, course Owner/Co-Instructor or admin). */
+  canEdit?: boolean;
   id: string;
   courseId: string | null;
   creatorId: string;
@@ -116,6 +122,8 @@ export interface FlashcardPayloadDto {
   title: string;
   description?: string;
   courseId?: string;
+  /** Visible in the public Library (create defaults to false; omitted on update keeps the value). */
+  isPublic?: boolean;
   topicTag?: string;
   cards: { frontText: string; backText: string }[];
 }
@@ -130,6 +138,8 @@ export interface FlashcardCard {
 
 /** Document or Video returned by GET/PUT /content/material/:id. */
 export interface MaterialDto {
+  /** True when the caller may edit/delete this item (creator, course Owner/Co-Instructor or admin). */
+  canEdit?: boolean;
   type: "DOCUMENT" | "VIDEO";
   id: string;
   courseId: string | null;
@@ -155,6 +165,8 @@ export interface DocumentPayloadDto {
   content?: string;
   fileUrl?: string;
   courseId?: string;
+  /** Visible in the public Library (defaults to false). */
+  isPublic?: boolean;
   collectionId?: string;
 }
 
@@ -165,6 +177,8 @@ export interface VideoPayloadDto {
   youtubeUrl: string;
   duration?: number;
   courseId?: string;
+  /** Visible in the public Library (defaults to false). */
+  isPublic?: boolean;
 }
 
 /** Body of PUT /content/material/:id (all fields optional). */
@@ -183,6 +197,8 @@ export interface MaterialUpdatePayloadDto {
 
 /** Catalog row returned by GET /content/list and /content/search. */
 export interface ContentSummaryDto {
+  /** True when the caller may edit/delete this item (creator, course Owner/Co-Instructor or admin). */
+  canEdit?: boolean;
   id: string;
   type: ContentTypeDto;
   title: string;

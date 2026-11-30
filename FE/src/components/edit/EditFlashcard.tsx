@@ -7,6 +7,7 @@ import { Textarea } from "../ui/textarea";
 import { Trash2, Save, Undo2, AlertTriangle } from "lucide-react";
 import type { FlashcardCard } from "../../types/content";
 import FlashcardCardFields, { createEmptyCard, type CardErrors } from "../create/flashcard/FlashcardCardFields";
+import VisibilityToggle from "../shared/VisibilityToggle";
 import { useEditableFlashcard } from "./useEditableFlashcard";
 
 interface FlashcardEditorProps {
@@ -185,6 +186,8 @@ export default function FlashcardEditor({ contentId, onBack, onSuccess, onDelete
             data-testid="flashcard-description-input"
           />
         </div>
+
+        <VisibilityToggle checked={deck.isPublic} onChange={deck.setIsPublic} courseId={deck.courseId} disabled={deck.isSaving} testIdPrefix="flashcard" />
 
         <hr className="my-8" />
 
