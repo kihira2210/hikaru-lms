@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertCircle, Plus } from "lucide-react";
 import { toast } from "sonner";
 import NavigationHeader from "../shared/NavigationHeader";
-import Footer from "../shared/Footer";
 import { Button } from "../ui/button";
 import { Alert, AlertDescription } from "../ui/alert";
 import CreateCourseModal from "../shared/CreateCourseModal";
@@ -121,7 +120,7 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
   };
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col" style={{ paddingBottom: "48px" }}>
       <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage={orgId ? "organization" : "course"} currentUser={currentUser} isAdmin={false} />
 
       <div className="flex-1 py-16">
@@ -164,8 +163,6 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
           {renderBody()}
         </div>
       </div>
-
-      <Footer />
 
       {isCreateOpen && (
         <CreateCourseModal organizations={creatableOrgs} defaultOrgId={orgId ?? undefined} onClose={() => setIsCreateOpen(false)} onCreated={handleSaved} />

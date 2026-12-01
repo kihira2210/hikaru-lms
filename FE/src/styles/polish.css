@@ -26,13 +26,19 @@ button:disabled {
   cursor: not-allowed;
 }
 
-/* Generic hover: slightly brighter fill and a soft lift shadow */
-button:not(:disabled):hover {
+/*
+ * Lift feedback is opt-in: only solid-fill shadcn CTAs (default / secondary / destructive)
+ * and elements tagged `.hk-btn-lift` get it. Transparent, icon-only, avatar, tab and
+ * Radix primitive buttons stay flat and rely on their own hover:bg / hover:text classes.
+ */
+[data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):not([data-variant="outline"]):not(:disabled):hover,
+.hk-btn-lift:not(:disabled):hover {
   filter: brightness(0.97);
   box-shadow: 0 4px 12px rgba(47, 50, 125, 0.12);
 }
 
-button:not(:disabled):active {
+[data-slot="button"]:not([data-variant="ghost"]):not([data-variant="link"]):not([data-variant="outline"]):not(:disabled):active,
+.hk-btn-lift:not(:disabled):active {
   transform: translateY(1px);
   box-shadow: 0 1px 4px rgba(47, 50, 125, 0.12);
 }
@@ -43,19 +49,11 @@ a[href]:focus-visible {
   outline-offset: 2px;
 }
 
-/* Tabs / segmented controls and icon-only nav arrows stay flat (no lift shadow) */
-[role="tab"]:not(:disabled):hover,
-[role="tablist"] button:not(:disabled):hover {
-  box-shadow: none;
-  filter: brightness(0.95);
-}
-
 /* Outline buttons (Back, Shuffle, Reset Order, ...) */
 .hk-btn-outline:not(:disabled):hover {
   background-color: #f3f4f6 !important;
   border-color: #49bbbd !important;
   color: #252641 !important;
-  filter: none;
 }
 
 /* ---------- Clickable cards ---------- */
@@ -92,18 +90,12 @@ a[href]:focus-visible {
 .hk-link-action:hover {
   color: #2f8f91 !important;
   text-decoration: underline;
-  box-shadow: none !important;
-  filter: none !important;
 }
 
 /* ---------- Top navigation ---------- */
-/* Header menu items stay flat: no fill, shadow or lift on hover, only the active teal text color */
+/* Header menu items only change to the active teal text color on hover */
 .hk-nav-item:hover,
 .hk-nav-item:active {
-  background: transparent !important;
-  box-shadow: none !important;
-  filter: none !important;
-  transform: none !important;
   color: #49bbbd !important;
 }
 
@@ -119,13 +111,6 @@ a[href]:focus-visible {
   border: none;
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
-}
-
-.hk-icon-btn:not(:disabled):hover,
-.hk-icon-btn:not(:disabled):active {
-  box-shadow: none;
-  filter: none;
-  transform: none;
 }
 
 .hk-icon-btn--edit:not(:disabled):hover {

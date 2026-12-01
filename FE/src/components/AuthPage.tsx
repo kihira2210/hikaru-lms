@@ -103,6 +103,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                 setIsLogin(true);
                 setError(null);
               }}
+              data-testid="auth-tab-login"
               className={`relative z-10 font-['Poppins'] text-[16px] text-white px-8 ${
                 isLogin ? "cursor-default" : "cursor-pointer"
               }`}
@@ -116,6 +117,7 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
                 setIsLogin(false);
                 setError(null);
               }}
+              data-testid="auth-tab-register"
               className={`relative z-10 font-['Poppins'] text-[16px] text-white px-6 ${
                 !isLogin ? "cursor-default" : "cursor-pointer"
               }`}
@@ -157,11 +159,11 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
 
           <div>
             <label className="font-['Poppins',sans-serif] text-[16px] text-black block mb-2">
-              User name
+              {isLogin ? "Email or Username" : "Username"}
             </label>
             <Input
               type="text"
-              placeholder="Enter your User name (e.g. lina, teacher, sysadmin)"
+              placeholder={isLogin ? "Enter your email or username" : "Enter your username"}
               value={formData.username}
               onChange={(e) =>
                 setFormData({ ...formData, username: e.target.value })

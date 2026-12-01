@@ -1,6 +1,5 @@
 import { useState } from "react";
 import NavigationHeader from "./NavigationHeader";
-import Footer from "./Footer";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -40,7 +39,7 @@ export default function UserProfile({ onNavigate, onSignOut, currentUser, isAdmi
 
   // --- RENDER ---
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col" style={{ paddingBottom: "48px" }}>
       <NavigationHeader
         onNavigate={onNavigate}
         onSignOut={onSignOut}
@@ -201,8 +200,6 @@ export default function UserProfile({ onNavigate, onSignOut, currentUser, isAdmi
           </Card>
         </div>
       </div>
-
-      <Footer />
     </div>
   );
 }

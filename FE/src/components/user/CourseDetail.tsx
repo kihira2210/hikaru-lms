@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import NavigationHeader from "../shared/NavigationHeader";
-import Footer from "../shared/Footer";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Badge } from "../ui/badge";
@@ -134,7 +133,7 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
   );
 
   return (
-    <div className="min-h-screen bg-white flex flex-col">
+    <div className="min-h-screen bg-white flex flex-col" style={{ paddingBottom: "48px" }}>
       <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="course" currentUser={currentUser} isAdmin={false} />
 
       <div className="flex-1 py-16" style={{ paddingTop: 28 }}>
@@ -210,8 +209,6 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
           )}
         </div>
       </div>
-
-      <Footer />
     </div>
   );
 }

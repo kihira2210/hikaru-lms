@@ -30,8 +30,8 @@ function Group6() {
       <div className="absolute bg-white h-[54px] left-[96px] rounded-[40px] top-[450px] w-[435px]">
         <div aria-hidden="true" className="absolute border border-[#49bbbd] border-solid inset-0 pointer-events-none rounded-[40px]" />
       </div>
-      <p className="absolute font-['Poppins:Regular',sans-serif] leading-[normal] left-[96px] not-italic text-[16px] text-black text-nowrap top-[414px] whitespace-pre">User name</p>
-      <p className="absolute font-['Poppins:Light',sans-serif] leading-[normal] left-[127px] not-italic text-[#acacac] text-[15px] text-nowrap top-[465px] whitespace-pre">Enter your User name</p>
+      <p className="absolute font-['Poppins:Regular',sans-serif] leading-[normal] left-[96px] not-italic text-[16px] text-black text-nowrap top-[414px] whitespace-pre">Email or Username</p>
+      <p className="absolute font-['Poppins:Light',sans-serif] leading-[normal] left-[127px] not-italic text-[#acacac] text-[15px] text-nowrap top-[465px] whitespace-pre">Enter your email or username</p>
     </div>
   );
 }
