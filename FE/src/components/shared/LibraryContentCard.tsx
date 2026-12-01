@@ -65,11 +65,12 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
               e.stopPropagation(); // Do not trigger the card's view action
               onEdit(item);
             }}
-            className="p-1 rounded-md hover:bg-gray-100 cursor-pointer"
+            className="hk-icon-btn hk-icon-btn--edit"
+            style={{ color: EDIT_ACCENT }}
             title="Edit this content"
             data-testid={`library-edit-btn-${item.id}`}
           >
-            <Pencil className="size-5" style={{ color: EDIT_ACCENT }} />
+            <Pencil className="size-5" />
           </button>
           )}
           {onDelete && (
@@ -79,11 +80,11 @@ export default function LibraryContentCard({ item, onOpen, onEdit, onDelete }: L
               e.stopPropagation(); // Do not trigger the card's view action
               onDelete(item);
             }}
-            className="p-1 rounded-md hover:bg-red-50 cursor-pointer"
+            className="hk-icon-btn hk-icon-btn--danger"
             title="Delete this content"
             data-testid={`library-delete-btn-${item.id}`}
           >
-            <Trash2 className="size-5 text-red-500" />
+            <Trash2 className="size-5" />
           </button>
           )}
         </div>

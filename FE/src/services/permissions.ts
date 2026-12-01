@@ -82,8 +82,12 @@ export interface EditableContent {
 /**
  * Decides whether the signed-in user may edit/delete a content item (UI visibility only;
  * the backend returns 403 otherwise). Mirrors `canModifyContent` on the backend:
- * creator, system admin, or an Owner/Co-Instructor of the content's course.
- * @param item - Content item (a backend `canEdit` flag wins when present).
+ * - system admin: always;
+ * - course content (`courseId` set): only a *current* Owner/Co-Instructor of that course
+ *   (a former creator demoted to Student loses the right);
+ * - personal content: its creator.
+ * A backend `canEdit` flag, when present, is authoritative.
+ * @param item - Content item.
  * @param currentUser - Signed-in user (`id`, system `role`); defaults to the stored session.
  * @param courseRole - Caller's contextual role in the course the item belongs to, if known.
  * @returns `true` when Edit/Delete actions should be shown.
@@ -96,9 +100,10 @@ export function canEditContent(
   if (!item) return false;
   const userId = currentUser?.id ?? getCurrentUserId();
   const role = currentUser?.role ?? getCurrentUserRole();
-  // Owners / Co-Instructors manage every material attached to their course (Table 5.9)
-  if (item.courseId && canManageCourse(courseRole)) return true;
-  if (item.canEdit === true || isPlatformAdmin(role)) return true;
+  if (isPlatformAdmin(role)) return true;
+  if (typeof item.canEdit === "boolean") return item.canEdit;
+  // Course materials follow the caller's current course role, not authorship (Table 5.9)
+  if (item.courseId) return canManageCourse(courseRole);
   return !!userId && item.creatorId === userId;
 }
 

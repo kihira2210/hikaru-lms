@@ -1,6 +1,6 @@
 import { useState, useMemo } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
-import { AlertCircle, Search, Filter, Layers } from "lucide-react";
+import { AlertCircle, Search, Layers } from "lucide-react";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -71,17 +71,12 @@ export default function UserHistory({ onNavigate, onSignOut, currentUser }: User
               data-testid="history-search-input"
             />
           </div>
-          <Button variant="outline" className="h-[60px] px-8 rounded-[80px]">
-            <Filter className="size-5 mr-2" />
-            Filter
-          </Button>
         </div>
 
         <Tabs defaultValue="my-content" className="w-full">
           <TabsList className="mb-8">
             <TabsTrigger value="my-content" className="cursor-pointer">My Content</TabsTrigger>
             <TabsTrigger value="completed" className="cursor-pointer">Completed</TabsTrigger>
-            <TabsTrigger value="in-progress" className="cursor-pointer">In Progress</TabsTrigger>
           </TabsList>
 
           <TabsContent value="my-content">
@@ -135,9 +130,6 @@ export default function UserHistory({ onNavigate, onSignOut, currentUser }: User
 
           <TabsContent value="completed">
             <MyAttemptsList onOpenQuiz={(quizId) => openViewer(quizId, "quiz")} />
-          </TabsContent>
-          <TabsContent value="in-progress">
-            <div className="text-gray-500 text-center py-10">Placeholder for In-progress content</div>
           </TabsContent>
         </Tabs>
       </div>

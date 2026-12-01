@@ -62,7 +62,7 @@ export default function ContentEditorPage({ kind, contentId, onNavigate, onSignO
         currentUser={currentUser}
         isAdmin={false}
       />
-      <div className="max-w-[1680px] mx-auto px-[120px] py-16">
+      <div className="max-w-[1680px] mx-auto px-[120px] py-16" style={{ paddingTop: 28 }}>
         {kind === "quiz" && <EditQuiz {...editorProps} />}
         {kind === "document" && <EditDocument {...editorProps} />}
         {kind === "flashcard" && <EditFlashcard {...editorProps} />}

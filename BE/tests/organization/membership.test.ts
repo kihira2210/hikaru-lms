@@ -134,10 +134,10 @@ describe('CourseMemberModule owner protection', () => {
 });
 
 /** Builds a CourseModule wired to in-memory repositories around course c1. */
-function buildCourseModule(previousStatus: string | null = null) {
+function buildCourseModule(previousStatus: string | null = null, status = 'PUBLISHED') {
   const state = { upserts: [] as unknown[], inviteUpdates: [] as string[] };
   const course = {
-    id: 'c1', organizationId: 'o1', createdBy: 'owner', title: 'Course', inviteCode: 'OLD', createdAt: new Date(),
+    id: 'c1', organizationId: 'o1', createdBy: 'owner', title: 'Course', inviteCode: 'OLD', status, createdAt: new Date(),
     organization: { id: 'o1', name: 'Org', ownerId: 'owner' }, members: [] as { role: string }[],
   };
   const courseRepo = {
@@ -171,6 +171,17 @@ describe('CourseModule join-by-code and invite code rotation', () => {
     const result = await module.joinCourseByCode('owner', 'OLD');
     assert.equal(result.alreadyJoined, true);
     assert.equal(state.upserts.length, 0);
+  });
+
+  test('DRAFT and ARCHIVED courses reject join-by-code with 400 (no membership created)', async () => {
+    for (const status of ['DRAFT', 'ARCHIVED']) {
+      const { module, state } = buildCourseModule(null, status);
+      await assert.rejects(
+        module.joinCourseByCode('stu', 'OLD'),
+        (e: any) => e.statusCode === 400 && /not open for enrollment/.test(e.message),
+      );
+      assert.equal(state.upserts.length, 0);
+    }
   });
 
   test('only the owner can regenerate the invite code, and the new code differs from the old one', async () => {

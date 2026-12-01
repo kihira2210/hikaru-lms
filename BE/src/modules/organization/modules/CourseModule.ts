@@ -142,7 +142,11 @@ export class CourseModule {
     if (org && courseOwnerIds({ createdBy: found.createdBy, organization: org }).includes(userId)) {
       return { course, membership: null, alreadyJoined: true };
     }
-    // 2. Re-activate (or create) exactly one row; the course row also attaches the user to the organization
+    // 2. Only PUBLISHED courses accept new enrollments (DRAFT / ARCHIVED are closed)
+    if (String(found.status ?? '').toUpperCase() !== 'PUBLISHED') {
+      throw HttpError.badRequest('This course is not open for enrollment.');
+    }
+    // 3. Re-activate (or create) exactly one row; the course row also attaches the user to the organization
     const { membership, previousStatus } = await this.memberRepository.upsertMembership({
       userId,
       orgId: found.organizationId,

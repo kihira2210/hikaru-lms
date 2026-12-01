@@ -226,7 +226,7 @@ export default function UserQuickCreate({
         isAdmin={false}
       />
 
-      <div className="max-w-[1680px] mx-auto px-[120px] py-16">
+      <div className="max-w-[1680px] mx-auto px-[120px] py-16" style={{ paddingTop: 28 }}>
         {/* Header */}
         <div className="mb-12">
           <h1 className="font-['Poppins',sans-serif] text-[44px] text-[#2f327d] mb-4">
@@ -348,41 +348,6 @@ export default function UserQuickCreate({
             )}
           </div>
 
-          {/* Floating AI Button (Quiz Only) */}
-          {activeCreator === "quiz" && (
-            <div
-              style={{
-                position: 'absolute',
-                top: '50%',          
-                right: '-140px',      
-                transform: 'translateY(-50%)',
-                zIndex: 50
-              }}
-            >
-              <button
-                disabled={true}
-                className="
-                  relative flex items-center justify-center
-                  bg-[#252641] 
-                  rounded-[30px]
-                  shadow-[0_8px_30px_rgb(0,0,0,0.2)]
-                  border-[4px] border-white/30
-                  group transition-all duration-300
-                  hover:scale-105
-                  cursor-not-allowed
-                "
-                style={{ width: '100px', height: '100px' }}
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-white/10 to-transparent rounded-[26px] opacity-50"></div>
-                <span 
-                  className="font-['Poppins',sans-serif] text-white font-black tracking-wider drop-shadow-md"
-                  style={{ fontSize: '70px', lineHeight: 1 }}
-                >
-                  AI
-                </span>
-              </button>
-            </div>
-          )}
         </div>
       </div>
     </div>

@@ -7,6 +7,7 @@ import NavigationHeader from "../shared/NavigationHeader";
 import RelatedStudyMaterial, { StudyItem } from "../shared/RelatedStudyMaterial";
 import { RecommendedMaterial } from "../../services/apiClient";
 import EditContentButton from "../shared/EditContentButton";
+import BackButton from "../shared/BackButton";
 import { canEditContent } from "../../services/permissions";
 import QuizNavigationPanel, { isAnswered } from "./quiz-analysis/QuizNavigationPanel";
 import AttemptAnalysisPanel from "./quiz-analysis/AttemptAnalysisPanel";
@@ -66,8 +67,18 @@ export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSign
     setCurrentIndex(0);
   }, [contentId]);
 
-  /** Clears answers, the submission and any AI diagnosis so the quiz can be retaken. */
-  const handleReset = () => {
+  /** Clears only the selection of the question currently on screen (other answers are kept). */
+  const handleResetCurrent = (questionId: string | undefined) => {
+    if (!questionId || submitted || isSubmitting) return;
+    setUserAnswers((prev) => {
+      const next = { ...prev };
+      delete next[questionId];
+      return next;
+    });
+  };
+
+  /** After submission: clears every answer, the attempt and any AI diagnosis so the quiz can be retaken. */
+  const handleRetake = () => {
     setUserAnswers({});
     setCurrentIndex(0);
     submission.reset();
@@ -101,7 +112,8 @@ export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSign
 
   const activeQuestion = questions[currentIndex] ?? questions[0];
   const answeredCount = questions.filter((q) => isAnswered(userAnswers[q.id])).length;
-  const progressPercent = Math.round(((currentIndex + 1) / Math.max(1, questions.length)) * 100);
+  // Progress reflects answered questions only (navigation alone never advances it)
+  const progressPercent = questions.length > 0 ? Math.round((answeredCount / questions.length) * 100) : 0;
   const allAnswered = answeredCount === questions.length;
   const goTo = (index: number) => setCurrentIndex(Math.min(questions.length - 1, Math.max(0, index)));
 
@@ -115,21 +127,14 @@ export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSign
         isAdmin={isAdmin}
       />
 
-      <div className="max-w-[1200px] mx-auto w-full px-8 pt-8 flex items-center justify-between gap-4">
-        <Button
-          onClick={onBack}
-          variant="outline"
-          className="h-[50px] px-8 rounded-[12px] border-gray-400 text-gray-600 hover:bg-gray-100 cursor-pointer"
-          data-testid="quiz-view-back-btn"
-        >
-          <Undo2 className="w-5 h-5 mr-2" /> Back to Course
-        </Button>
+      <div className="max-w-[1680px] mx-auto px-[120px] w-full flex items-center justify-between gap-4" style={{ paddingTop: 28 }}>
+        <BackButton onClick={onBack} testId="quiz-view-back-btn" />
         {onEdit && canEditContent(quiz) && (
           <EditContentButton onClick={() => onEdit(quiz.id)} label="Edit Quiz" testId="quiz-edit-button" />
         )}
       </div>
 
-      <div className="flex-1 p-8 max-w-[1200px] mx-auto w-full grid grid-cols-1 md:grid-cols-[1fr,320px] gap-8">
+      <div className="flex-1 max-w-[1680px] mx-auto px-[120px] w-full grid grid-cols-1 md:grid-cols-[1fr,320px] gap-8" style={{ paddingTop: 32, paddingBottom: 32 }}>
         <main className="flex-1 rounded-[8px] shadow-sm p-6 bg-white border border-[#DDDDDD]">
           <div className="rounded-md p-4 bg-[#F5F5F5] -mt-6 -ml-6 -mr-6 mb-6 border border-[#DDDDDD]">
             <div className="mb-4">
@@ -176,9 +181,21 @@ export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSign
               </div>
 
               <div className="flex items-center gap-2">
-                <Button variant="ghost" onClick={handleReset} disabled={isSubmitting} data-testid="quiz-reset-btn">
-                  <Undo2 className="w-4 h-4 mr-2" /> Reset
-                </Button>
+                {submitted ? (
+                  <Button variant="ghost" onClick={handleRetake} disabled={isSubmitting} data-testid="quiz-retake-btn">
+                    <Undo2 className="w-4 h-4 mr-2" /> Retake
+                  </Button>
+                ) : (
+                  <Button
+                    variant="ghost"
+                    onClick={() => handleResetCurrent(activeQuestion?.id)}
+                    disabled={isSubmitting || !activeQuestion || !isAnswered(userAnswers[activeQuestion.id])}
+                    title="Clear the answer of this question"
+                    data-testid="quiz-reset-btn"
+                  >
+                    <Undo2 className="w-4 h-4 mr-2" /> Reset
+                  </Button>
+                )}
                 <Button
                   onClick={() => void submission.submit()}
                   disabled={!allAnswered || isSubmitting || submitted || questions.length === 0}

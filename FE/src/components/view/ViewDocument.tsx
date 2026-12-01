@@ -5,6 +5,7 @@ import { Label } from "../ui/label";
 import { Undo2, ExternalLink, FileText } from "lucide-react";
 import NavigationHeader from "../shared/NavigationHeader";
 import EditContentButton from "../shared/EditContentButton";
+import BackButton from "../shared/BackButton";
 import { canEditContent } from "../../services/permissions";
 import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
@@ -68,7 +69,7 @@ export default function DocumentViewer({
       <div className="p-10 text-center space-y-4">
         <p role="alert" style={{ color: "red" }} data-testid="document-view-error">{loadError ?? "Document not found."}</p>
         <Button variant="outline" onClick={onBack} className="cursor-pointer" data-testid="document-view-back-button">
-          <Undo2 className="w-5 h-5 mr-2" /> Back to Course
+          <Undo2 className="w-5 h-5 mr-2" /> Back
         </Button>
       </div>
     );
@@ -90,7 +91,11 @@ export default function DocumentViewer({
           isAdmin={isAdmin}
         />
 
-        <div className="flex-1 p-10 max-w-[1200px] mx-auto w-full">
+        <div className="flex-1 max-w-[1680px] mx-auto px-[120px] w-full py-12" style={{ paddingTop: 28 }}>
+          <div style={{ marginBottom: 24 }}>
+            <BackButton onClick={onBack} testId="document-view-back-button" />
+          </div>
+
           {/* Header: title, metadata and edit action */}
           <div className="flex justify-between items-start mb-6">
             <div className="text-left">
@@ -100,17 +105,6 @@ export default function DocumentViewer({
             {onEdit && canEditContent(doc) && (
               <EditContentButton onClick={() => onEdit(doc.id)} label="Edit Document" testId="document-edit-button" />
             )}
-          </div>
-
-          <div className="mb-6">
-            <Button
-              onClick={onBack}
-              variant="outline"
-              className="h-[50px] px-8 rounded-[12px] border-gray-400 text-gray-600 hover:bg-gray-100 cursor-pointer"
-              data-testid="document-view-back-button"
-            >
-              <Undo2 className="w-5 h-5 mr-2" /> Back to Course
-            </Button>
           </div>
 
           <Card className="p-8 rounded-[20px] shadow-md space-y-8 w-full max-w-full">

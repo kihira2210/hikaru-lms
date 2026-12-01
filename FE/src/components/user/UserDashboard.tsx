@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Award, BookOpen, Target, TrendingUp } from "lucide-react";
+import { AlertCircle, Award, BookOpen, ClipboardCheck, TrendingUp } from "lucide-react";
+import IconTile from "../shared/IconTile";
 import Navigation from "../shared/NavigationHeader";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
@@ -55,13 +56,15 @@ export default function UserDashboard({ onNavigate, onSignOut, currentUser }: Us
     void load();
   }, [load]);
 
-  // 1. Aggregate metrics over the loaded attempts
+  // 1. Aggregate metrics over the loaded attempts. Pass rate is per distinct quiz:
+  //    a quiz counts as passed once any of its attempts reached the passing score.
   const metrics = useMemo(() => {
     const count = attempts.length;
     const avg = count > 0 ? Math.round(attempts.reduce((sum, a) => sum + attemptPercent(a), 0) / count) : 0;
-    const passed = attempts.filter(isAttemptPassed).length;
-    const passRate = count > 0 ? Math.round((passed / count) * 100) : 0;
-    return { avg, passed, passRate, distinctQuizzes: new Set(attempts.map((a) => a.quizId)).size };
+    const attempted = new Set(attempts.map((a) => a.quizId));
+    const passedQuizzes = new Set(attempts.filter(isAttemptPassed).map((a) => a.quizId));
+    const passRate = attempted.size > 0 ? Math.round((passedQuizzes.size / attempted.size) * 100) : 0;
+    return { avg, passedQuizzes: passedQuizzes.size, passRate, distinctQuizzes: attempted.size };
   }, [attempts]);
 
   // 2. Quizzes the learner has not attempted yet
@@ -72,10 +75,16 @@ export default function UserDashboard({ onNavigate, onSignOut, currentUser }: Us
 
   const hasAttempts = attempts.length > 0;
   const stats = [
-    { icon: Award, label: "Total Attempts", value: String(totalAttempts), note: `${metrics.distinctQuizzes} distinct quizzes` },
-    { icon: TrendingUp, label: "Avg. Score", value: hasAttempts ? `${metrics.avg}%` : "–", note: hasAttempts ? "Across all attempts" : "No attempts yet" },
-    { icon: Target, label: "Pass Rate", value: hasAttempts ? `${metrics.passRate}%` : "–", note: `${metrics.passed} passed` },
-    { icon: BookOpen, label: "Study Items", value: String(items.length), note: `${untriedQuizzes.length} quizzes not tried` },
+    { icon: ClipboardCheck, color: "#49bbbd", label: "Total Attempts", value: String(totalAttempts), note: `${metrics.distinctQuizzes} distinct quizzes` },
+    { icon: TrendingUp, color: "#545ae8", label: "Avg. Score", value: hasAttempts ? `${metrics.avg}%` : "–", note: hasAttempts ? "Across all attempts" : "No attempts yet" },
+    {
+      icon: Award,
+      color: "#f48c06",
+      label: "Pass Rate",
+      value: hasAttempts ? `${metrics.passRate}%` : "–",
+      note: `${metrics.passedQuizzes} / ${metrics.distinctQuizzes} quizzes passed`,
+    },
+    { icon: BookOpen, color: "#2f327d", label: "Study Items", value: String(items.length), note: `${untriedQuizzes.length} quizzes not tried` },
   ];
 
   /** Opens a quiz in the backend-driven viewer. */
@@ -114,8 +123,8 @@ export default function UserDashboard({ onNavigate, onSignOut, currentUser }: Us
             <div className="grid grid-cols-4 gap-6 mb-12">
               {stats.map((stat) => (
                 <Card key={stat.label} className="p-6 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]" data-testid={`dashboard-stat-${stat.label.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
-                  <div className="p-3 bg-[#49bbbd] bg-opacity-10 rounded-[12px] w-fit mb-4">
-                    <stat.icon className="size-6 text-[#49bbbd]" />
+                  <div style={{ marginBottom: 16 }}>
+                    <IconTile icon={stat.icon} color={stat.color} />
                   </div>
                   <p className="font-['Poppins',sans-serif] text-[32px] text-[#252641] mb-2">{stat.value}</p>
                   <p className="font-['Poppins',sans-serif] text-[16px] text-[#696984] mb-1">{stat.label}</p>

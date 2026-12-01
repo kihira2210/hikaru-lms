@@ -1,0 +1,143 @@
+/*
+ * Hikaru UI polish layer (plain CSS, loaded after the precompiled Tailwind bundle).
+ * Adds consistent hover / focus feedback to buttons, clickable cards and action links.
+ * Selectors are deliberately low-specificity so component inline styles still win.
+ */
+
+/* ---------- Buttons ---------- */
+button,
+[role="button"],
+a[href] {
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease,
+    box-shadow 150ms ease,
+    filter 150ms ease,
+    transform 150ms ease;
+}
+
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Generic hover: slightly brighter fill and a soft lift shadow */
+button:not(:disabled):hover {
+  filter: brightness(0.97);
+  box-shadow: 0 4px 12px rgba(47, 50, 125, 0.12);
+}
+
+button:not(:disabled):active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 4px rgba(47, 50, 125, 0.12);
+}
+
+button:focus-visible,
+a[href]:focus-visible {
+  outline: 2px solid #49bbbd;
+  outline-offset: 2px;
+}
+
+/* Tabs / segmented controls and icon-only nav arrows stay flat (no lift shadow) */
+[role="tab"]:not(:disabled):hover,
+[role="tablist"] button:not(:disabled):hover {
+  box-shadow: none;
+  filter: brightness(0.95);
+}
+
+/* Outline buttons (Back, Shuffle, Reset Order, ...) */
+.hk-btn-outline:not(:disabled):hover {
+  background-color: #f3f4f6 !important;
+  border-color: #49bbbd !important;
+  color: #252641 !important;
+  filter: none;
+}
+
+/* ---------- Clickable cards ---------- */
+[data-testid^="course-card-"],
+[data-testid^="org-card-"],
+[data-testid^="history-card-"],
+[data-testid^="library-card-"],
+[data-testid^="dashboard-stat-"] {
+  transition:
+    box-shadow 150ms ease,
+    transform 150ms ease,
+    border-color 150ms ease;
+}
+
+[data-testid^="course-card-"],
+[data-testid^="org-card-"] {
+  cursor: pointer;
+}
+
+[data-testid^="course-card-"]:hover,
+[data-testid^="org-card-"]:hover,
+[data-testid^="history-card-"]:hover,
+[data-testid^="library-card-"]:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 28px rgba(47, 50, 125, 0.16);
+  border-color: #49bbbd;
+}
+
+/* ---------- Action links ---------- */
+.hk-link-action {
+  cursor: pointer;
+}
+
+.hk-link-action:hover {
+  color: #2f8f91 !important;
+  text-decoration: underline;
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+/* ---------- Top navigation ---------- */
+/* Header menu items stay flat: no fill, shadow or lift on hover, only the active teal text color */
+.hk-nav-item:hover,
+.hk-nav-item:active {
+  background: transparent !important;
+  box-shadow: none !important;
+  filter: none !important;
+  transform: none !important;
+  color: #49bbbd !important;
+}
+
+/* ---------- Card icon actions (Edit / Delete) ---------- */
+/* Shared shape and feedback so both icon buttons behave identically; only the accent tone differs */
+.hk-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 6px;
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.hk-icon-btn:not(:disabled):hover,
+.hk-icon-btn:not(:disabled):active {
+  box-shadow: none;
+  filter: none;
+  transform: none;
+}
+
+.hk-icon-btn--edit:not(:disabled):hover {
+  background-color: rgba(20, 184, 166, 0.1);
+  color: #0d9488 !important;
+}
+
+.hk-icon-btn--danger {
+  color: #ef4444;
+}
+
+.hk-icon-btn--danger:not(:disabled):hover {
+  background-color: rgba(239, 68, 68, 0.1);
+  color: #dc2626;
+}

@@ -4,6 +4,7 @@ import { Video, Undo2 } from "lucide-react";
 import YouTubeEduPlayer from "../shared/YoutubeEduPlayer";
 import NavigationHeader from "../shared/NavigationHeader";
 import EditContentButton from "../shared/EditContentButton";
+import BackButton from "../shared/BackButton";
 import { canEditContent } from "../../services/permissions";
 import { contentApi } from "../../services/contentApi";
 import type { MaterialDto } from "../../types/content";
@@ -68,7 +69,7 @@ export default function VideoViewer({ contentId, onBack, onEdit, onNavigate, onS
       <div className="p-10 text-center space-y-4">
         <p role="alert" style={{ color: "red" }} data-testid="video-view-error">{loadError ?? "Video not found."}</p>
         <Button variant="outline" onClick={onBack} className="cursor-pointer" data-testid="video-view-back-button">
-          <Undo2 className="w-5 h-5 mr-2" /> Back to Course
+          <Undo2 className="w-5 h-5 mr-2" /> Back
         </Button>
       </div>
     );
@@ -89,7 +90,7 @@ export default function VideoViewer({ contentId, onBack, onEdit, onNavigate, onS
         />
 
         <div className="flex-1">
-          <div className="max-w-[1680px] mx-auto px-[120px] py-12">
+          <div className="max-w-[1680px] mx-auto px-[120px] w-full py-12" style={{ paddingTop: 28 }}>
             <Breadcrumb className="mb-8">
               <BreadcrumbList>
                 <BreadcrumbItem>
@@ -106,45 +107,41 @@ export default function VideoViewer({ contentId, onBack, onEdit, onNavigate, onS
               </BreadcrumbList>
             </Breadcrumb>
 
-            <div className="mb-6">
-              <Button
-                onClick={onBack}
-                variant="outline"
-                className="h-[50px] px-8 rounded-[12px] border-gray-400 text-gray-600 hover:bg-gray-100 cursor-pointer"
-                data-testid="video-view-back-button"
-              >
-                <Undo2 className="w-5 h-5 mr-2" /> Back to Course
-              </Button>
+            <div style={{ marginBottom: 24 }}>
+              <BackButton onClick={onBack} testId="video-view-back-button" />
             </div>
 
-            <div className="grid grid-cols-1 gap-8">
-              <div className="w-full">
-                <div className="rounded-[20px] overflow-hidden bg-gray-900 shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]">
-                  {videoId ? (
-                    <div className="w-full aspect-video" data-testid="video-player">
-                      <YouTubeEduPlayer key={videoId} videoId={videoId} quality="hd720" speed={1} />
-                    </div>
-                  ) : (
-                    <div className="w-full aspect-video flex flex-col items-center justify-center text-white" data-testid="video-unavailable">
-                      <Video className="w-16 h-16 mb-4 text-gray-500" />
-                      <p className="font-['Poppins',sans-serif] text-[18px]">Video content unavailable.</p>
-                    </div>
-                  )}
-                </div>
+            {/* Header above the player: title, creation date and edit action (same layout as ViewDocument) */}
+            <div className="flex justify-between items-start" style={{ gap: 16, marginBottom: 24 }}>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h1 className="font-['Poppins',sans-serif] text-[36px] font-bold text-[#2f327d]" style={{ marginBottom: 6 }} data-testid="video-view-title">
+                  {video.title}
+                </h1>
+                <p className="text-gray-500 text-sm">Created: {new Date(video.createdAt).toLocaleDateString()}</p>
               </div>
-
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <h1 className="font-['Poppins',sans-serif] text-[36px] font-bold text-[#2f327d] mb-4">{video.title}</h1>
-                  {video.description && (
-                    <p className="font-['Poppins',sans-serif] text-[18px] text-[#696984] leading-relaxed">{video.description}</p>
-                  )}
-                </div>
-                {onEdit && canEditContent(video) && (
-                  <EditContentButton onClick={() => onEdit(video.id)} label="Edit Video" testId="video-edit-button" className="ml-4" />
-                )}
-              </div>
+              {onEdit && canEditContent(video) && (
+                <EditContentButton onClick={() => onEdit(video.id)} label="Edit Video" testId="video-edit-button" />
+              )}
             </div>
+
+            <div className="rounded-[20px] overflow-hidden bg-gray-900 shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]">
+              {videoId ? (
+                <div className="w-full aspect-video" data-testid="video-player">
+                  <YouTubeEduPlayer key={videoId} videoId={videoId} quality="hd720" speed={1} />
+                </div>
+              ) : (
+                <div className="w-full aspect-video flex flex-col items-center justify-center text-white" data-testid="video-unavailable">
+                  <Video className="w-16 h-16 mb-4 text-gray-500" />
+                  <p className="font-['Poppins',sans-serif] text-[18px]">Video content unavailable.</p>
+                </div>
+              )}
+            </div>
+
+            {video.description && (
+              <p className="font-['Poppins',sans-serif] text-[18px] text-[#696984] leading-relaxed" style={{ marginTop: 24 }}>
+                {video.description}
+              </p>
+            )}
           </div>
         </div>
       </div>

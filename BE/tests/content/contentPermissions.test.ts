@@ -94,12 +94,53 @@ describe('course managers can modify content created by other members', () => {
     assert.equal(resolveCourseRole({ ...base, memberRoles: ['student'] }), 'STUDENT');
   });
 
-  test('catalog canEdit: creator, admin or manager of the item course', () => {
+  test('catalog canEdit: manager of the item course, creator of personal items, or admin', () => {
     const scope = { userId: 'me', isAdmin: false, visibleCourseIds: ['c1', 'c2'], managedCourseIds: new Set(['c1']) };
     assert.equal(canEditInScope({ creatorId: 'other', courseId: 'c1' }, scope), true);
     assert.equal(canEditInScope({ creatorId: 'other', courseId: 'c2' }, scope), false);
+    assert.equal(canEditInScope({ creatorId: 'me', courseId: 'c2' }, scope), false);
     assert.equal(canEditInScope({ creatorId: 'me', courseId: null }, scope), true);
-    assert.equal(canEditInScope({ creatorId: 'other', courseId: null }, { ...scope, isAdmin: true }), true);
+    assert.equal(canEditInScope({ creatorId: 'other', courseId: null }, scope), false);
+    assert.equal(canEditInScope({ creatorId: 'other', courseId: 'c2' }, { ...scope, isAdmin: true }), true);
+  });
+});
+
+describe('creator demoted from Co-Instructor to Student loses course content rights', () => {
+  /** Quiz authored by `author` inside course c1. */
+  const authoredQuiz = { id: 'q1', creatorId: 'author', courseId: 'c1', isPublic: false, questions: [] };
+
+  test('update and delete of their own course content are rejected with 403', async () => {
+    stubbedRole = 'STUDENT';
+    const { module, updates } = buildQuizModule();
+    await assert.rejects(module.updateQuiz('q1', 'author', 'TEACHER', quizPayload), is403);
+    assert.equal(updates.length, 0);
+
+    const removed: string[] = [];
+    const materials = new LearningMaterialModule(
+      { findDeckById: async () => ({ id: 'd1', creatorId: 'author', courseId: 'c1' }), deleteDeck: async (id: string) => { removed.push(id); } } as any,
+      {} as any,
+      {} as any,
+      { findQuizOwner: async () => null } as any,
+      { removeItemsByResource: async () => undefined } as any,
+    );
+    await assert.rejects(materials.deleteContent('d1', 'author', 'TEACHER'), is403);
+    assert.equal(removed.length, 0);
+  });
+
+  test('getQuizById returns canEdit=false for the demoted creator and true while still Co-Instructor', async () => {
+    const module = new QuizModule({ findQuizById: async () => ({ ...authoredQuiz }) } as any, {} as any);
+    stubbedRole = 'STUDENT';
+    assert.equal((await module.getQuizById('q1', 'author', 'STUDENT')).canEdit, false);
+    stubbedRole = 'INSTRUCTOR';
+    assert.equal((await module.getQuizById('q1', 'author', 'STUDENT')).canEdit, true);
+  });
+
+  test('personal content (no course) stays editable by its creator and SYS_ADMIN only', async () => {
+    stubbedRole = null;
+    const personal = { ...authoredQuiz, courseId: null };
+    const module = new QuizModule({ findQuizById: async () => ({ ...personal }) } as any, {} as any);
+    assert.equal((await module.getQuizById('q1', 'author', 'STUDENT')).canEdit, true);
+    assert.equal((await module.getQuizById('q1', 'admin', 'SYS_ADMIN')).canEdit, true);
   });
 });
 

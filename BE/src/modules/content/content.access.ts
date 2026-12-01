@@ -4,7 +4,7 @@ import { RolePermissionModule, isCourseManagerRole } from '../organization/modul
 /**
  * System roles allowed to author quizzes and learning materials.
  * STUDENT is included so learners can build personal study sets; update/delete
- * rights are still restricted by `assertCanModifyContent` (creator, course manager or system admin).
+ * rights are still restricted by `assertCanModifyContent` (course manager, personal-content creator or system admin).
  */
 const CONTENT_CREATOR_ROLES = ['STUDENT', 'TEACHER', 'ORG_ADMIN', 'SYS_ADMIN'];
 
@@ -74,8 +74,10 @@ export async function assertCanManageCourseContent(
 }
 
 /**
- * Checks whether the caller may edit/delete a content item: its creator, a system admin,
- * or an Owner/Co-Instructor of the course the content belongs to.
+ * Checks whether the caller may edit/delete a content item.
+ * - Course content (`courseId` set): only a system admin or a *current* Owner/Co-Instructor of that
+ *   course. A former creator demoted to Student (or who left the course) loses edit rights.
+ * - Personal content (no `courseId`): its creator or a system admin.
  * @param content - Content creator and optional course binding.
  * @param userId - Authenticated user ID.
  * @param role - System role from the JWT.
@@ -86,10 +88,11 @@ export async function canModifyContent(
   userId: string,
   role: string,
 ): Promise<boolean> {
-  // 1. Creators and system admins can always modify their content
-  if (isOwnerOrAdmin(content.creatorId, userId, role)) return true;
-  // 2. Course managers can modify any content attached to their course
-  return !!content.courseId && (await permissionModule.canManageCourse(userId, content.courseId, role));
+  if (isSystemAdmin(role)) return true;
+  // 1. Course-bound content follows the caller's current course role, not authorship
+  if (content.courseId) return permissionModule.canManageCourse(userId, content.courseId, role);
+  // 2. Personal content belongs to its creator
+  return content.creatorId === userId;
 }
 
 /**
@@ -147,11 +150,13 @@ export async function resolveViewerScope(userId: string, role: string): Promise<
 
 /**
  * Computes the `canEdit` flag of a catalog row from a resolved scope (no queries).
+ * Mirrors `canModifyContent`: course rows need a current manager role, personal rows the creator.
  * @param row - Content creator and course binding.
  * @param scope - Viewer scope.
  */
 export function canEditInScope(row: { creatorId: string; courseId: string | null }, scope: ViewerScope): boolean {
-  return scope.isAdmin || row.creatorId === scope.userId || (!!row.courseId && scope.managedCourseIds.has(row.courseId));
+  if (scope.isAdmin) return true;
+  return row.courseId ? scope.managedCourseIds.has(row.courseId) : row.creatorId === scope.userId;
 }
 
 /**

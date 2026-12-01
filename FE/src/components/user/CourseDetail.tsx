@@ -17,6 +17,7 @@ import CourseMembersPanel from "./CourseMembersPanel";
 import CourseInviteCode from "./CourseInviteCode";
 import { EDIT_ROUTES } from "../edit/ContentEditorPage";
 import { useCourseDetail } from "./useCourseDetail";
+import CourseStatusBadge from "../shared/CourseStatusBadge";
 import { COURSE_ROLE_COLORS, COURSE_ROLE_LABELS, canEditContent, canManageCourse } from "../../services/permissions";
 
 /** Course summary handed over by the homepage / course list screens. */
@@ -63,7 +64,7 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
   const completedQuizzes = quizzes.filter((q) => attemptedQuizIds.has(q.id)).length;
   const progress = quizzes.length > 0 ? (completedQuizzes / quizzes.length) * 100 : 0;
 
-  /** Owners / Co-Instructors may edit every material of this course; others only their own (Table 5.9). */
+  /** Only current Owners / Co-Instructors may edit materials of this course (a demoted creator cannot). */
   const canEditCourseItem = (item: LibraryItem) => canEditContent({ ...item, courseId: item.courseId ?? courseId }, undefined, myRole);
 
   /** Opens the matching viewer for a material. */
@@ -136,11 +137,11 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
     <div className="min-h-screen bg-white flex flex-col">
       <NavigationHeader onNavigate={onNavigate} onSignOut={onSignOut} currentPage="course" currentUser={currentUser} isAdmin={false} />
 
-      <div className="flex-1 py-16">
+      <div className="flex-1 py-16" style={{ paddingTop: 28 }}>
         <div className="max-w-[1680px] mx-auto px-[120px]">
           <div className="mb-12">
             <div className="flex items-center justify-between gap-4 mb-4">
-              <button onClick={() => (onBack ? onBack() : onNavigate("home"))} className={`${FONT} text-[18px] text-[#49bbbd] hover:underline`} data-testid="course-back-btn">
+              <button onClick={() => (onBack ? onBack() : onNavigate("home"))} className={`${FONT} text-[18px] text-[#49bbbd] hover:underline hk-link-action`} data-testid="course-back-btn">
                 ← {backLabel}
               </button>
               {courseId && canManage && (
@@ -159,6 +160,7 @@ export default function CourseDetail({ course, onNavigate, onSignOut, currentUse
                 <div className="flex items-center gap-2 mb-4" style={{ flexWrap: "wrap" }}>
                   {(meta?.organization?.name ?? course?.organization) && <Badge className="bg-[#49bbbd]">{meta?.organization?.name ?? course?.organization}</Badge>}
                   {myRole && <Badge style={{ background: COURSE_ROLE_COLORS[myRole] }} data-testid="course-my-role">{COURSE_ROLE_LABELS[myRole]}</Badge>}
+                  {meta?.status && <CourseStatusBadge status={meta.status} showPublished />}
                   {canManage && meta && shownInviteCode && (
                     <CourseInviteCode
                       orgId={meta.organizationId}

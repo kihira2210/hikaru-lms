@@ -71,7 +71,7 @@ export default function NavigationHeader({
               onClick={() => onNavigate(item.id)}
               data-testid={`nav-${item.id}`}
               style={{ fontSize: isAdmin ? 22 : 19 }}
-              className={`font-['Poppins',sans-serif] tracking-[0.44px] transition-colors hover:text-[#49bbbd] ${
+              className={`hk-nav-item font-['Poppins',sans-serif] tracking-[0.44px] transition-colors hover:text-[#49bbbd] ${
                 currentPage === item.id ? "text-[#49bbbd]" : "text-[#5b5b5b] cursor-pointer"
               }`}
             >

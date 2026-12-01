@@ -10,6 +10,7 @@ import CreateOrganizationModal from "../shared/CreateOrganizationModal";
 import { errorMessage } from "../shared/ModalShell";
 import { orgApi, type OrganizationDto } from "../../services/orgApi";
 import { formatDate } from "../shared/contentTypeMeta";
+import IconTile from "../shared/IconTile";
 
 interface UserMyOrganizationProps {
   onNavigate: (page: string, data?: any) => void;
@@ -95,9 +96,7 @@ export default function UserMyOrganization({ onNavigate, onSignOut, currentUser 
     >
       <div className="flex items-start justify-between mb-6" style={{ gap: 16 }}>
         <div className="flex items-center gap-4" style={{ minWidth: 0 }}>
-          <div className="p-4 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
-            <Building2 className="size-8 text-[#49bbbd]" />
-          </div>
+          <IconTile icon={Building2} color="#49bbbd" size={56} />
           <div style={{ minWidth: 0 }}>
             <h2 className={`${FONT} text-[24px] text-[#252641] mb-1`}>{org.name}</h2>
             <p className={`${FONT} text-[16px] text-[#696984]`}>{org.description || `Created ${formatDate(org.createdAt)}`}</p>

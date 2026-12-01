@@ -1,6 +1,6 @@
 import { useState } from "react";
 import NavigationHeader from "../shared/NavigationHeader";
-import { AlertCircle, Filter, Search } from "lucide-react";
+import { AlertCircle, Search } from "lucide-react";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Alert, AlertDescription } from "../ui/alert";
@@ -97,7 +97,7 @@ export default function UserLibrary({ currentUser, onNavigate, onSignOut }: User
           </Button>
         </div>
 
-        {/* Search and Filter */}
+        {/* Search */}
         <div className="flex gap-4 mb-8">
           <div className="flex-1 relative">
             <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 size-5 text-[#696984]" />
@@ -109,10 +109,6 @@ export default function UserLibrary({ currentUser, onNavigate, onSignOut }: User
               data-testid="library-search-input"
             />
           </div>
-          <Button variant="outline" className="h-[60px] px-8 rounded-[80px]">
-            <Filter className="size-5 mr-2" />
-            Filter
-          </Button>
         </div>
 
         {error && (

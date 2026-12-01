@@ -87,7 +87,7 @@ export class QuizModule {
   }
 
   /**
-   * Updates a quiz; allowed for its creator, the course Owner/Co-Instructor or a system admin.
+   * Updates a quiz; allowed for a current course Owner/Co-Instructor (course quizzes), the creator (personal quizzes) or a system admin.
    * @param quizId - Quiz ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.

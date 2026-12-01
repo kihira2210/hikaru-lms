@@ -1,10 +1,12 @@
 import type { MouseEvent } from "react";
-import { BookOpen, Copy, Pencil, Trash2, Users } from "lucide-react";
+import { Copy, GraduationCap, Pencil, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Card } from "../ui/card";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import type { CourseDto } from "../../services/orgApi";
+import IconTile from "../shared/IconTile";
+import CourseStatusBadge from "../shared/CourseStatusBadge";
 import { COURSE_ROLE_COLORS, COURSE_ROLE_LABELS, canManageCourse } from "../../services/permissions";
 
 interface CourseCardProps {
@@ -55,11 +57,9 @@ export default function CourseCard({ course, onOpen, onEdit, onDelete }: CourseC
     >
       <div className="p-6 flex flex-col" style={{ height: "100%" }}>
         <div className="flex items-center justify-between mb-4" style={{ gap: 8 }}>
-          <div className="p-3 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
-            <BookOpen className="size-6 text-[#49bbbd]" />
-          </div>
+          <IconTile icon={GraduationCap} color="#49bbbd" />
           <div className="flex items-center gap-2" style={{ flexWrap: "wrap", justifyContent: "flex-end" }}>
-            {course.status !== "PUBLISHED" && <Badge variant="secondary">{course.status}</Badge>}
+            <CourseStatusBadge status={course.status} />
             {course.category && <Badge className="bg-[#545ae8]">{course.category}</Badge>}
             {role && (
               <Badge style={{ background: COURSE_ROLE_COLORS[role] }} data-testid={`course-role-pill-${course.id}`}>
