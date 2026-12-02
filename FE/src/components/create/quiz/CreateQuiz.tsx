@@ -194,7 +194,7 @@ export default function CreateQuiz({ onCheckUnsavedDataRef, onResetDataRef, onSu
         onDelete={deleteQuestion}
       />
 
-      <div className="flex-1 flex flex-col bg-white overflow-y-auto">
+      <div className="flex-1 flex flex-col bg-white overflow-y-auto" style={{ minWidth: 0, flex: 1 }}>
         <div className="p-8 flex flex-col items-center w-full">
           <div className="w-full max-w-4xl space-y-8 pb-10">
             <QuizTitleField value={title} onChange={setTitle} showErrors={showErrors} disabled={isSaving} />

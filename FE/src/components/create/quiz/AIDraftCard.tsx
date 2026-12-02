@@ -36,6 +36,7 @@ export default function AIDraftCard({ draft, index, onAccept, onReject, onRestor
       data-testid={`ai-draft-card-${index}`}
       data-review-status={draft.reviewStatus}
       className={`p-5 rounded-xl border shadow-sm space-y-4 transition-all ${STATUS_STYLES[draft.reviewStatus]}`}
+      style={{ padding: "16px 20px" }}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -136,7 +137,7 @@ export default function AIDraftCard({ draft, index, onAccept, onReject, onRestor
         </button>
         {showEvidence && (
           <div className="mt-2 space-y-2 text-sm">
-            <blockquote className="border-l-4 pl-3 italic text-gray-600" style={{ borderColor: QUIZ_COLOR }}>
+            <blockquote className="border-l-4 pl-3 italic text-gray-600" style={{ borderColor: QUIZ_COLOR, paddingLeft: "12px" }}>
               “{draft.evidenceQuote}”
             </blockquote>
             {draft.explanation && <p className="text-gray-600">{draft.explanation}</p>}

@@ -37,7 +37,10 @@ export default function QuestionSidebar({
   const visible = questions.slice(startIndex, startIndex + QUESTIONS_PER_PAGE);
 
   return (
-    <div className="w-[340px] bg-gray-50 border-r border-gray-200 flex flex-col shrink-0 h-full">
+    <div
+      className="w-[340px] bg-gray-50 border-r border-gray-200 flex flex-col shrink-0 h-full"
+      style={{ width: "340px", minWidth: "340px", maxWidth: "340px", flexShrink: 0 }}
+    >
       <div className="flex-1 overflow-y-auto p-3 space-y-4">
         {visible.map((q, idx) => {
           const realIndex = startIndex + idx;
@@ -54,7 +57,7 @@ export default function QuestionSidebar({
                   ? `border-[${QUIZ_COLOR}] bg-white shadow-md ring-1 ring-[${QUIZ_COLOR}]/20`
                   : "border-gray-200 bg-white hover:border-gray-300 shadow-sm"
               } ${!isValid ? "!border-red-500 ring-1 ring-red-500 bg-red-50" : ""}`}
-              style={isActive && isValid ? { borderColor: QUIZ_COLOR } : {}}
+              style={{ overflow: "hidden", minWidth: 0, ...(isActive && isValid ? { borderColor: QUIZ_COLOR } : {}) }}
             >
               <div className="flex justify-between items-start mb-1">
                 <span
@@ -93,7 +96,10 @@ export default function QuestionSidebar({
                   )}
                 </div>
               </div>
-              <p className="text-sm text-gray-700 font-medium line-clamp-1 min-h-[1.25rem]">
+              <p
+                className="text-sm text-gray-700 font-medium line-clamp-1 min-h-[1.25rem]"
+                style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", display: "block", width: "100%" }}
+              >
                 {q.text || <span className="text-gray-300 italic">Empty question...</span>}
               </p>
             </div>
