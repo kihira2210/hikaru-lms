@@ -1,13 +1,20 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from '../../../config/prisma';
 import { resolveCreateVisibility, visibilityUpdate } from '../content.access';
-import { OptionPayload, QuestionPayload, QuizPayload } from '../content.types';
+import { QuizPayload } from '../content.types';
+import { planQuizUpdate, toOptionRows, toQuestionColumns } from './quizUpdatePlan';
 
 /**
- * Interactive transaction timeout for quiz updates. Prisma's 5,000 ms default is too short for the
- * sequential per-question queries over the cross-region Render (Oregon) to Aiven MySQL link.
+ * Interactive transaction timeout for quiz updates: a safety net above Prisma's 5,000 ms default
+ * for the cross-region Render (Oregon) to Aiven MySQL link; the diff keeps round trips minimal.
  */
 const QUIZ_UPDATE_TX_TIMEOUT_MS = 15_000;
+
+/** Columns of stored questions and options loaded once for the update diff. */
+const DIFF_SELECT = {
+  id: true, content: true, difficulty: true, explanation: true, evidenceQuote: true, defaultPoints: true, orderIndex: true,
+  options: { select: { id: true, content: true, isAnswer: true, orderIndex: true } },
+} satisfies Prisma.QuestionSelect;
 
 /** Include clause returning questions and options in display order. */
 const QUIZ_INCLUDE = {
@@ -16,30 +23,6 @@ const QUIZ_INCLUDE = {
     include: { options: { orderBy: { orderIndex: 'asc' } } },
   },
 } satisfies Prisma.QuizInclude;
-
-/**
- * Maps a question payload to Prisma scalar columns.
- * @param q - Question payload.
- * @param index - Display order inside the quiz.
- */
-function toQuestionColumns(q: QuestionPayload, index: number) {
-  return {
-    content: q.content,
-    difficulty: q.difficulty ?? 'NORMAL',
-    explanation: q.explanation ?? null,
-    evidenceQuote: q.evidenceQuote ?? null,
-    defaultPoints: q.defaultPoints ?? 1,
-    orderIndex: index,
-  };
-}
-
-/**
- * Maps option payloads to Prisma create rows.
- * @param options - Option payloads.
- */
-function toOptionRows(options: OptionPayload[]) {
-  return options.map((opt, index) => ({ content: opt.content, isAnswer: !!opt.isAnswer, orderIndex: index }));
-}
 
 /**
  * Maps quiz metadata to Prisma scalar columns (only fields present in the payload).
@@ -105,62 +88,38 @@ export class QuizRepository {
   }
 
   /**
-   * Updates quiz metadata, questions and options inside a Prisma transaction
-   * (timeout raised to QUIZ_UPDATE_TX_TIMEOUT_MS for the remote Production database).
-   * Questions carrying a known `id` are edited in place (preserving attempt results);
-   * questions without an `id` are created; existing questions omitted from the payload are deleted.
+   * Updates quiz metadata, questions and options inside one Prisma transaction with a minimal
+   * number of round trips: the stored questions and options are read once, diffed against the
+   * payload (planQuizUpdate), and only changed rows are written, deletions and creations being
+   * batched with deleteMany/createMany. Questions carrying a known `id` are edited in place
+   * (preserving attempt results); existing questions omitted from the payload are deleted.
    * @param quizId - Quiz ID.
    * @param data - New quiz metadata and questions.
    * @returns The updated quiz record.
    */
   async updateQuizWithQuestions(quizId: string, data: QuizPayload) {
     return await this.db.$transaction(async tx => {
+      // 1. Update metadata and load the stored questions/options in one query each
       await tx.quiz.update({ where: { id: quizId }, data: toQuizColumns(data) });
+      const existing = await tx.question.findMany({ where: { quizId }, select: DIFF_SELECT });
+      const plan = planQuizUpdate(existing, data.questions);
 
-      const existing = await tx.question.findMany({ where: { quizId }, select: { id: true } });
-      const existingIds = new Set(existing.map(q => q.id));
-      const keptIds = new Set(data.questions.map(q => q.id).filter((id): id is string => !!id && existingIds.has(id)));
+      // 2. Batched deletions (options of deleted questions cascade)
+      if (plan.deleteQuestionIds.length > 0) await tx.question.deleteMany({ where: { id: { in: plan.deleteQuestionIds } } });
+      if (plan.deleteOptionIds.length > 0) await tx.option.deleteMany({ where: { id: { in: plan.deleteOptionIds } } });
 
-      // 1. Remove questions that are no longer part of the quiz
-      await tx.question.deleteMany({ where: { quizId, id: { notIn: [...keptIds] } } });
+      // 3. In-place updates only for rows whose content, order or answer flag changed
+      for (const q of plan.updateQuestions) await tx.question.update({ where: { id: q.id }, data: q.data });
+      for (const o of plan.updateOptions) await tx.option.update({ where: { id: o.id }, data: o.data });
 
-      // 2. Edit kept questions in place, create new ones
-      for (const [index, q] of data.questions.entries()) {
-        if (q.id && keptIds.has(q.id)) {
-          await tx.question.update({ where: { id: q.id }, data: toQuestionColumns(q, index) });
-          await this.syncOptions(tx, q.id, q.options);
-        } else {
-          await tx.question.create({
-            data: { ...toQuestionColumns(q, index), quizId, options: { create: toOptionRows(q.options) } },
-          });
-        }
+      // 4. Batched creations (question IDs are pre-generated so options can be linked)
+      if (plan.createQuestions.length > 0) {
+        await tx.question.createMany({ data: plan.createQuestions.map(q => ({ ...q, quizId })) });
       }
+      if (plan.createOptions.length > 0) await tx.option.createMany({ data: plan.createOptions });
 
       return await tx.quiz.findUniqueOrThrow({ where: { id: quizId }, include: QUIZ_INCLUDE });
     }, { timeout: QUIZ_UPDATE_TX_TIMEOUT_MS });
-  }
-
-  /**
-   * Synchronizes the options of one question: edits options with a known `id`,
-   * creates new ones and deletes the rest.
-   * @param tx - Active transaction client.
-   * @param questionId - Parent question ID.
-   * @param options - Desired option list.
-   */
-  private async syncOptions(tx: Prisma.TransactionClient, questionId: string, options: OptionPayload[]) {
-    const existing = await tx.option.findMany({ where: { questionId }, select: { id: true } });
-    const existingIds = new Set(existing.map(o => o.id));
-    const keptIds = options.map(o => o.id).filter((id): id is string => !!id && existingIds.has(id));
-
-    await tx.option.deleteMany({ where: { questionId, id: { notIn: keptIds } } });
-    for (const [index, opt] of options.entries()) {
-      const row = { content: opt.content, isAnswer: !!opt.isAnswer, orderIndex: index };
-      if (opt.id && existingIds.has(opt.id)) {
-        await tx.option.update({ where: { id: opt.id }, data: row });
-      } else {
-        await tx.option.create({ data: { ...row, questionId } });
-      }
-    }
   }
 
   /**
