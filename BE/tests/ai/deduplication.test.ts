@@ -7,6 +7,7 @@ import {
   buildQuizPrompt, deduplicateQuestions, jaccardSimilarity, normalizeStem, planMicroBatches,
 } from '../../src/modules/ai/modules/contentGenerator.helpers';
 import { GeneratedQuestion, GenerationBatch } from '../../src/modules/ai/ai.types';
+import { validateGeneratedContent } from '../../src/modules/ai/utils/aiResponse.util';
 import { ContentGeneratorModule } from '../../src/modules/ai/modules/ContentGeneratorModule';
 import { UsageAndLogModule } from '../../src/modules/ai/modules/UsageAndLogModule';
 import { FakeGeminiClient, FakeJudge, FakeUsageRepository, question } from './testDoubles';
@@ -93,5 +94,15 @@ describe('sub-batch focus partitioning', () => {
     assert.equal(result.generatedCount, 8);
     assert.equal(result.duplicateCount, 2);
     assert.equal(result.rejectedCount, 2);
+  });
+});
+
+describe('validateGeneratedContent difficulty normalization', () => {
+  test('accepts lower/mixed-case difficulty labels and rewrites them in canonical upper case', () => {
+    const items = [question('Unit tests are fast.', 'normal'), question('Unit tests are fast.', ' Easy '), question('Unit tests are fast.', 'expert')];
+    const report = validateGeneratedContent(items, 'Unit tests are fast. They run in isolation.');
+    assert.equal(report.validItems.length, 2);
+    assert.deepEqual(report.validItems.map((v) => v.difficulty), ['NORMAL', 'EASY']);
+    assert.equal(report.rejectedCount, 1);
   });
 });

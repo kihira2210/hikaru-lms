@@ -3,6 +3,12 @@ import { prisma } from '../../../config/prisma';
 import { resolveCreateVisibility, visibilityUpdate } from '../content.access';
 import { OptionPayload, QuestionPayload, QuizPayload } from '../content.types';
 
+/**
+ * Interactive transaction timeout for quiz updates. Prisma's 5,000 ms default is too short for the
+ * sequential per-question queries over the cross-region Render (Oregon) to Aiven MySQL link.
+ */
+const QUIZ_UPDATE_TX_TIMEOUT_MS = 15_000;
+
 /** Include clause returning questions and options in display order. */
 const QUIZ_INCLUDE = {
   questions: {
@@ -99,7 +105,8 @@ export class QuizRepository {
   }
 
   /**
-   * Updates quiz metadata, questions and options inside a Prisma transaction.
+   * Updates quiz metadata, questions and options inside a Prisma transaction
+   * (timeout raised to QUIZ_UPDATE_TX_TIMEOUT_MS for the remote Production database).
    * Questions carrying a known `id` are edited in place (preserving attempt results);
    * questions without an `id` are created; existing questions omitted from the payload are deleted.
    * @param quizId - Quiz ID.
@@ -130,7 +137,7 @@ export class QuizRepository {
       }
 
       return await tx.quiz.findUniqueOrThrow({ where: { id: quizId }, include: QUIZ_INCLUDE });
-    });
+    }, { timeout: QUIZ_UPDATE_TX_TIMEOUT_MS });
   }
 
   /**

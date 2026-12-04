@@ -172,7 +172,10 @@ export function validateGeneratedContent(items: unknown[], sourceText: string): 
 
       // 4. Validate core data fields
       if (!q.content || typeof q.content !== 'string') throw new Error('Missing or invalid "content" field.');
-      if (!['EASY', 'NORMAL', 'HARD'].includes(q.difficulty)) throw new Error('Invalid "difficulty" level.');
+      // LLMs often echo the level in another case (e.g. "normal"), so normalize before checking
+      const difficulty = typeof q.difficulty === 'string' ? q.difficulty.trim().toUpperCase() : '';
+      if (!['EASY', 'NORMAL', 'HARD'].includes(difficulty)) throw new Error('Invalid "difficulty" level.');
+      q.difficulty = difficulty;
       if (!q.explanation || typeof q.explanation !== 'string') throw new Error('Missing or invalid "explanation" field.');
 
       // 5. Validate options array
