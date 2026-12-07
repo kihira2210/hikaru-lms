@@ -129,7 +129,10 @@ export default function UserHistory({ onNavigate, onSignOut, currentUser }: User
           </TabsContent>
 
           <TabsContent value="completed">
-            <MyAttemptsList onOpenQuiz={(quizId) => openViewer(quizId, "quiz")} />
+            <MyAttemptsList
+              onOpenQuiz={(quizId) => openViewer(quizId, "quiz")}
+              onViewResult={(attemptId) => onNavigate("view-attempt", attemptId)}
+            />
           </TabsContent>
         </Tabs>
       </div>

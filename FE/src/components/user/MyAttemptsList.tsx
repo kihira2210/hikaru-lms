@@ -15,13 +15,15 @@ const ATTEMPTS_PAGE_SIZE = 100;
 interface MyAttemptsListProps {
   /** Opens the quiz so the learner can retake it. */
   onOpenQuiz: (quizId: string) => void;
+  /** Opens the read-only result of a past attempt, with its saved AI diagnosis. */
+  onViewResult: (attemptId: string) => void;
 }
 
 /**
  * "Completed" tab: the current user's quiz attempts from GET /content/attempts/my.
- * @param props - Callback used to reopen a quiz.
+ * @param props - Callbacks used to retake a quiz or review a past attempt.
  */
-export default function MyAttemptsList({ onOpenQuiz }: MyAttemptsListProps) {
+export default function MyAttemptsList({ onOpenQuiz, onViewResult }: MyAttemptsListProps) {
   const [attempts, setAttempts] = useState<AttemptSummaryDto[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -83,13 +85,23 @@ export default function MyAttemptsList({ onOpenQuiz }: MyAttemptsListProps) {
             <p className="font-['Poppins',sans-serif] text-[14px] text-[#696984] mb-4">
               {formatDate(attempt.finishedAt ?? attempt.startedAt)}
             </p>
-            <Button
-              className="w-full h-[50px] rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer"
-              onClick={() => onOpenQuiz(attempt.quizId)}
-              data-testid={`attempt-retake-btn-${attempt.id}`}
-            >
-              Retake Quiz
-            </Button>
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                className="flex-1 h-[50px] rounded-[12px] cursor-pointer"
+                onClick={() => onViewResult(attempt.id)}
+                data-testid={`attempt-view-result-btn-${attempt.id}`}
+              >
+                View Result
+              </Button>
+              <Button
+                className="flex-1 h-[50px] rounded-[12px] bg-[#49bbbd] hover:bg-[#3a9a9c] cursor-pointer"
+                onClick={() => onOpenQuiz(attempt.quizId)}
+                data-testid={`attempt-retake-btn-${attempt.id}`}
+              >
+                Retake
+              </Button>
+            </div>
           </Card>
         );
       })}

@@ -11,6 +11,7 @@ import {
 } from '../content.access';
 import { HttpError, paginated } from '../../../utils/http.util';
 import { buildQuizSnapshot } from '../quiz.snapshot';
+import { AttemptDetailRecord, assertUniqueAnswers, presentAttemptDetail, presentAttemptSummary } from '../attempt.presenter';
 
 /**
  * Validates the structure of a quiz create/update payload.
@@ -104,18 +105,23 @@ export class QuizModule {
   }
 
   /**
-   * Grades submitted answers, persists the attempt and builds the result breakdown.
+   * Grades a submission server-side and stores it with an Immutable Snapshot of the quiz.
+   * The caller must be allowed to view the quiz (same rule as GET /quiz/:id), and every
+   * question may be answered at most once.
    * @param quizId - Quiz ID.
    * @param userId - Authenticated learner ID.
-   * @param answers - Submitted `{ questionId, selectedOptionId }` pairs.
-   * @returns The persisted attempt with per-question results.
+   * @param role - System role from the JWT guard.
+   * @param rawAnswers - `[{ questionId, selectedOptionId }]`.
+   * @returns The persisted attempt with its graded results.
+   * @throws HttpError(400) for malformed/duplicate answers, 403 for private quizzes, 404 when missing.
    */
-  async submitAttempt(quizId: string, userId: string, answers: AttemptAnswer[]) {
-    if (!Array.isArray(answers)) throw HttpError.badRequest('Answers must be an array of { questionId, selectedOptionId }.');
+  async submitAttempt(quizId: string, userId: string, role: string, rawAnswers: unknown) {
+    const answers = assertUniqueAnswers(rawAnswers);
 
-    // 1. Retrieve the quiz with its questions and correct options from DB
+    // 1. Retrieve the quiz and enforce the same visibility rule as reading it
     const quiz = await this.quizRepository.findQuizById(quizId);
     if (!quiz) throw HttpError.notFound('Quiz not found.');
+    await assertCanViewContent(quiz, userId, role);
 
     let score = 0;
 
@@ -136,8 +142,11 @@ export class QuizModule {
       };
     });
 
-    // 3. Freeze the quiz content as seen by the learner (Immutable Snapshot pattern)
-    const snapshotData = buildQuizSnapshot(quiz);
+    // 3. Freeze the quiz content and the graded choices (Immutable Snapshot pattern)
+    const snapshotData = buildQuizSnapshot(
+      quiz,
+      processedResults.map(({ questionId, selectedOptionId, isCorrect }) => ({ questionId, selectedOptionId, isCorrect })),
+    );
 
     // 4. Save the attempt record along with detailed results and the snapshot to DB
     return await this.submissionRepository.createAttemptWithResults({
@@ -158,12 +167,7 @@ export class QuizModule {
    */
   async getMyAttempts(userId: string, page: number, limit: number) {
     const { items, total } = await this.submissionRepository.findAttemptsByUser(userId, page, limit);
-    const rows = items.map(({ quiz, ...attempt }) => ({
-      ...attempt,
-      quizTitle: quiz.title,
-      totalQuestions: quiz._count.questions,
-      passingScore: quiz.passingScore,
-    }));
+    const rows = items.map((item) => presentAttemptSummary(item));
     return paginated(rows, total, page, limit);
   }
 
@@ -172,22 +176,14 @@ export class QuizModule {
    * @param attemptId - Attempt ID.
    * @param userId - Authenticated user ID.
    * @param role - System role from the JWT.
-   * @returns Selected options, correct answers, explanations and AI diagnosis.
+   * @returns Selected options, correct answers and explanations (rebuilt from the Immutable
+   *          Snapshot when present) plus the cached AI diagnosis.
    */
   async getAttemptDetail(attemptId: string, userId: string, role: string) {
     const attempt = await this.submissionRepository.findAttemptById(attemptId);
     // 404 for foreign attempts as well, so attempt IDs of other users are not disclosed
     if (!attempt || !isOwnerOrAdmin(attempt.userId, userId, role)) throw HttpError.notFound('Attempt not found.');
 
-    const { aiAnalysisJson, ...rest } = attempt;
-    let aiAnalysis: unknown = null;
-    if (aiAnalysisJson) {
-      try {
-        aiAnalysis = JSON.parse(aiAnalysisJson);
-      } catch {
-        console.warn(`[Content] Attempt ${attemptId} has malformed aiAnalysisJson; ignoring it.`);
-      }
-    }
-    return { ...rest, totalQuestions: attempt.results.length, aiAnalysis };
+    return presentAttemptDetail(attempt as AttemptDetailRecord);
   }
 }

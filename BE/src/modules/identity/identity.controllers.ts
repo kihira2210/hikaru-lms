@@ -5,6 +5,7 @@ import {
   UserModule,
 } from './identity.modules';
 import { AuthenticatedRequest } from '../../middlewares/auth.middleware';
+import { HttpError } from '../../utils/http.util';
 
 /**
  * HTTP Controller for Authentication endpoints (/api/v1/auth/*).
@@ -18,7 +19,8 @@ export class AuthController {
    */
   register = async (req: Request, res: Response): Promise<void> => {
     try {
-      const { email, username, password, fullName, role } = req.body;
+      // Any client-supplied `role` is deliberately ignored (WB-04)
+      const { email, username, password, fullName } = req.body;
       if (!email || !username || !password || !fullName) {
         res.status(400).json({
           success: false,
@@ -32,7 +34,6 @@ export class AuthController {
         username,
         password,
         fullName,
-        role,
       });
 
       res.status(201).json({
@@ -71,7 +72,8 @@ export class AuthController {
         data: result,
       });
     } catch (error: any) {
-      res.status(401).json({
+      // 403 for a locked account, 401 for any other credential failure
+      res.status(error instanceof HttpError ? error.statusCode : 401).json({
         success: false,
         message: error.message || 'Authentication failed.',
       });
@@ -98,7 +100,7 @@ export class AuthController {
         data: tokens,
       });
     } catch (error: any) {
-      res.status(401).json({
+      res.status(error instanceof HttpError ? error.statusCode : 401).json({
         success: false,
         message: error.message || 'Could not refresh token.',
       });

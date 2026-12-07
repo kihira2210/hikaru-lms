@@ -68,6 +68,8 @@ export class SubmissionRepository {
           status: true,
           startedAt: true,
           finishedAt: true,
+          // Needed for snapshot-based totals and passing scores of the history view
+          snapshotData: true,
           quiz: { select: { title: true, passingScore: true, _count: { select: { questions: true } } } },
         },
       }),

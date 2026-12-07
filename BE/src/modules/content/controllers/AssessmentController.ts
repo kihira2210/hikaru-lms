@@ -54,7 +54,7 @@ export class AssessmentController {
    */
   submitAttempt = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const result = await this.quizModule.submitAttempt(req.params.id as string, req.user!.userId, req.body);
+      const result = await this.quizModule.submitAttempt(req.params.id as string, req.user!.userId, req.user!.role, req.body);
       res.status(201).json({ success: true, data: result });
     } catch (error) {
       sendError(res, error, 'POST /content/:id/attempt');

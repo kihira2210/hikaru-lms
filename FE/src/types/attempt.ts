@@ -18,7 +18,7 @@ export interface SubmittedAttemptDto {
   results: { questionId: string; selectedOptionId: string | null; isCorrect: boolean }[];
 }
 
-/** History row returned by GET /content/attempts/my. */
+/** History row returned by GET /content/attempts/my (totals and passing score come from the snapshot). */
 export interface AttemptSummaryDto {
   id: string;
   quizId: string;
@@ -52,4 +52,6 @@ export interface AttemptDetailDto {
   }[];
   /** Cached AI diagnosis (shape: AttemptAnalysisResult), or null when not analyzed. */
   aiAnalysis: unknown;
+  /** True when questions, answer key and passing score were rebuilt from the Immutable Snapshot. */
+  fromSnapshot?: boolean;
 }

@@ -1,10 +1,26 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { UserRepository, TokenRepository } from './identity.repositories';
+import { HttpError } from '../../utils/http.util';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'hikaru-super-secret-jwt-key-2026';
 const JWT_REFRESH_SECRET =
   process.env.JWT_REFRESH_SECRET || 'hikaru-refresh-secret-key-2026';
+
+/** Account statuses that must not authenticate (`LOCKED` is set by UC-14, `BANNED` is legacy). */
+export const BLOCKED_ACCOUNT_STATUSES: readonly string[] = ['LOCKED', 'BANNED'];
+
+/** Message returned whenever a locked account tries to log in or use a token. */
+export const ACCOUNT_LOCKED_MESSAGE = 'This account has been locked. Please contact the administrator.';
+
+/**
+ * Checks whether an account status blocks authentication.
+ * @param status - Stored user status.
+ * @returns True for locked/banned accounts.
+ */
+export function isAccountBlocked(status: string | null | undefined): boolean {
+  return BLOCKED_ACCOUNT_STATUSES.includes(String(status ?? '').toUpperCase());
+}
 
 /**
  * Business logic for JWT generation, verification, and refresh rotation.
@@ -51,6 +67,9 @@ export class TokenManagementModule {
     if (!storedToken || storedToken.expiryDate < new Date()) {
       throw new Error('Refresh token is invalid or expired.');
     }
+    if (isAccountBlocked(storedToken.user.status)) {
+      throw new HttpError(403, ACCOUNT_LOCKED_MESSAGE);
+    }
 
     return this.issueTokens({
       id: storedToken.user.id,
@@ -74,13 +93,15 @@ export class AuthenticationModule {
 
   /**
    * Registers a new user account and returns authentication tokens.
+   * The system role is never accepted from the client (no self-promotion to admin).
+   * @param input - Email, username, password and full name.
+   * @returns The sanitized user plus access and refresh tokens.
    */
   async register(input: {
     email: string;
     username: string;
     password: string;
     fullName: string;
-    role?: string;
   }) {
     const existingEmail = await this.userRepository.findByIdentifier(input.email);
     if (existingEmail) {
@@ -100,7 +121,6 @@ export class AuthenticationModule {
       username: input.username,
       passwordHash,
       fullName: input.fullName,
-      role: input.role,
     });
 
     const tokens = await this.tokenModule.issueTokens(newUser);
@@ -127,8 +147,9 @@ export class AuthenticationModule {
       throw new Error('Invalid email/username or password.');
     }
 
-    if (user.status === 'BANNED') {
-      throw new Error('User account has been banned.');
+    // Checked after the password so the lock state is not disclosed to anonymous guesses
+    if (isAccountBlocked(user.status)) {
+      throw new HttpError(403, ACCOUNT_LOCKED_MESSAGE);
     }
 
     const tokens = await this.tokenModule.issueTokens(user);

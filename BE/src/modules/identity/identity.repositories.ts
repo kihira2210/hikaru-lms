@@ -25,14 +25,26 @@ export class UserRepository {
   }
 
   /**
-   * Creates a new user record in the database.
+   * Loads only the live account state (status and system role) used by the JWT guard.
+   * @param id - User ID.
+   * @returns The status and role, or null when the account no longer exists.
+   */
+  async findAccountState(id: string) {
+    return prisma.user.findUnique({
+      where: { id },
+      select: { status: true, role: true },
+    });
+  }
+
+  /**
+   * Creates a new self-registered user. The system role is never taken from the client:
+   * every new account starts with the database default role (`STUDENT`).
    */
   async create(data: {
     email: string;
     username: string;
     passwordHash: string;
     fullName: string;
-    role?: string;
   }) {
     return prisma.user.create({
       data: {
@@ -40,7 +52,7 @@ export class UserRepository {
         username: data.username,
         passwordHash: data.passwordHash,
         fullName: data.fullName,
-        role: data.role || 'STUDENT',
+        role: 'STUDENT',
         status: 'ACTIVE',
       },
     });

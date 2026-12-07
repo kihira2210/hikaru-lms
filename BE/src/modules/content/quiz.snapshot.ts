@@ -56,6 +56,13 @@ export interface QuizSnapshotQuestion {
   options: QuizSnapshotOption[];
 }
 
+/** The learner's graded choice for one question, frozen with the snapshot. */
+export interface QuizSnapshotResponse {
+  questionId: string;
+  selectedOptionId: string | null;
+  isCorrect: boolean;
+}
+
 /** Lightweight, immutable representation of a quiz at submission time. */
 export interface QuizSnapshot {
   version: number;
@@ -63,6 +70,11 @@ export interface QuizSnapshot {
   title: string;
   passingScore: number;
   questions: QuizSnapshotQuestion[];
+  /**
+   * Graded choices of the attempt. Optional for backward compatibility: older snapshots
+   * only have `Result` rows, which are lost when the instructor later deletes a question.
+   */
+  responses?: QuizSnapshotResponse[];
 }
 
 /**
@@ -70,9 +82,10 @@ export interface QuizSnapshot {
  * Creator IDs, course links, timestamps and other metadata are stripped; question and
  * option IDs are kept so that `Result` rows can be mapped back onto the snapshot.
  * @param quiz - Full quiz with questions and options.
+ * @param responses - Optional graded choices of the learner, frozen alongside the questions.
  * @returns A plain, JSON-serializable snapshot ordered by display order.
  */
-export function buildQuizSnapshot(quiz: SnapshotSourceQuiz): QuizSnapshot {
+export function buildQuizSnapshot(quiz: SnapshotSourceQuiz, responses?: QuizSnapshotResponse[]): QuizSnapshot {
   const byOrder = <T extends { orderIndex: number }>(a: T, b: T) => a.orderIndex - b.orderIndex;
 
   return {
@@ -93,6 +106,7 @@ export function buildQuizSnapshot(quiz: SnapshotSourceQuiz): QuizSnapshot {
         isCorrect: option.isAnswer,
       })),
     })),
+    ...(responses ? { responses: responses.map(r => ({ ...r })) } : {}),
   };
 }
 

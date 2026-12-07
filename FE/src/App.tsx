@@ -1,6 +1,7 @@
 import { useState } from "react";
 import DocumentViewer from "./components/view/ViewDocument";
 import ViewQuiz from "./components/view/ViewQuiz";
+import ViewAttemptResult from "./components/view/ViewAttemptResult";
 import VideoViewer from "./components/view/ViewVideo";
 import FlashcardViewer from "./components/view/ViewFlashcard";
 import AuthPage from "./components/AuthPage";
@@ -120,6 +121,9 @@ export default function App() {
     switch (currentPage) {
       case "view-quiz":
         return <ViewQuiz {...viewerProps} onEdit={editAs("quiz")} />;
+      case "view-attempt":
+        // contentId carries the attempt ID here (opened from History > Completed)
+        return <ViewAttemptResult key={selectedContentId} {...viewerProps} />;
       case "view-document":
         return <DocumentViewer {...viewerProps} onEdit={editAs("document")} />;
       case "view-video":

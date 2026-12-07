@@ -139,8 +139,10 @@ export class AttemptAnalysisModule {
     if (!snapshot && !record) return null;
     const quiz = snapshot ? quizFromSnapshot(snapshot) : quizFromRecord(record!);
 
-    const wrongIds = new Set(attempt.results.filter(r => !r.isCorrect).map(r => r.questionId));
-    const selectedById = new Map(attempt.results.map(r => [r.questionId, r.selectedOptionId]));
+    // Frozen responses survive question deletions (their Result rows cascade); older snapshots use the rows
+    const graded = snapshot?.responses ?? attempt.results;
+    const wrongIds = new Set(graded.filter(r => !r.isCorrect).map(r => r.questionId));
+    const selectedById = new Map(graded.map(r => [r.questionId, r.selectedOptionId]));
     const wrongQuestions = quiz.questions.filter(q => wrongIds.has(q.id));
     const mistakesText = buildMistakesText(wrongQuestions, selectedById);
 
