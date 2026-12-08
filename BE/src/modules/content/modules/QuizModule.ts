@@ -29,8 +29,10 @@ function assertValidQuizPayload(payload: QuizPayload): void {
     if (!q?.content || !Array.isArray(q.options) || q.options.length < 2) {
       throw HttpError.badRequest(`Question #${index + 1} must have content and at least 2 options.`);
     }
-    if (!q.options.some(opt => opt.isAnswer)) {
-      throw HttpError.badRequest(`Question #${index + 1} must have at least one correct option.`);
+    // Single-choice MCQ (FR-11): grading compares against exactly one correct option
+    const correctCount = q.options.filter(opt => opt?.isAnswer === true).length;
+    if (correctCount !== 1) {
+      throw HttpError.badRequest(`Question #${index + 1} must have exactly one correct option (found ${correctCount}).`);
     }
   });
 }

@@ -183,13 +183,15 @@ export function validateGeneratedContent(items: unknown[], sourceText: string): 
         throw new Error('The "options" array must contain at least 2 choices.');
       }
 
-      let hasCorrectAnswer = false;
+      let correctCount = 0;
       for (const opt of q.options) {
         if (!opt.content || typeof opt.content !== 'string') throw new Error('Invalid option content.');
         if (typeof opt.isAnswer !== 'boolean') throw new Error('Invalid or missing "isAnswer" boolean flag.');
-        if (opt.isAnswer) hasCorrectAnswer = true;
+        if (opt.isAnswer) correctCount++;
       }
-      if (!hasCorrectAnswer) throw new Error('No correct answer (isAnswer: true) found in options.');
+      // Single-choice MCQ: exactly one option may be marked correct
+      if (correctCount === 0) throw new Error('No correct answer (isAnswer: true) found in options.');
+      if (correctCount > 1) throw new Error(`Expected exactly one correct answer, found ${correctCount}.`);
 
       // 6. Validate evidence quote (grounding check)
       if (!q.evidence_quote || typeof q.evidence_quote !== 'string') {
