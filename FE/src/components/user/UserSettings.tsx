@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Bell, Globe, Shield, User } from "lucide-react";
+import { AlertCircle, User } from "lucide-react";
 import NavigationHeader from "../shared/NavigationHeader";
 import { Card } from "../ui/card";
 import { Button } from "../ui/button";
@@ -7,15 +7,12 @@ import { Alert, AlertDescription } from "../ui/alert";
 import { userApi, type UserProfileDto } from "../../services/userApi";
 import SettingsProfileTab from "./SettingsProfileTab";
 import AIQuotaCard from "./AIQuotaCard";
-import { NotificationsTab, PlatformTab, SecurityTab } from "./SettingsSecondaryTabs";
 
-type SettingsTab = "profile" | "notifications" | "security" | "platform";
+/** Settings tabs backed by a real API; Notifications, Security and Platform stay hidden until implemented. */
+type SettingsTab = "profile";
 
 const NAV_ITEMS: { id: SettingsTab; icon: typeof User; label: string }[] = [
   { id: "profile", icon: User, label: "Profile" },
-  { id: "notifications", icon: Bell, label: "Notifications" },
-  { id: "security", icon: Shield, label: "Security" },
-  { id: "platform", icon: Globe, label: "Platform" },
 ];
 
 const ACTIVE_COLOR = "#56b4b8";
@@ -93,16 +90,7 @@ export default function UserSettings({ onNavigate, onSignOut, currentUser, onPro
         </Alert>
       );
     }
-    switch (activeTab) {
-      case "notifications":
-        return <NotificationsTab />;
-      case "security":
-        return <SecurityTab user={user} onSignOut={onSignOut} />;
-      case "platform":
-        return <PlatformTab user={user} />;
-      default:
-        return <SettingsProfileTab user={user} onSaved={handleSaved} onDirtyChange={setIsProfileDirty} />;
-    }
+    return <SettingsProfileTab user={user} onSaved={handleSaved} onDirtyChange={setIsProfileDirty} />;
   };
 
   return (

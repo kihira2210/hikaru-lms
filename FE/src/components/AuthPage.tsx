@@ -2,7 +2,6 @@ import { useState } from "react";
 import svgPaths from "../imports/svg-ff7wck5ljk";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
-import { Checkbox } from "./ui/checkbox";
 import { Eye } from "lucide-react";
 import { identityApi, HikaruUser } from "../services/apiClient";
 import { isPlatformAdmin } from "../services/permissions";
@@ -20,7 +19,6 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
     email: "",
     username: "",
     password: "",
-    rememberMe: false,
   });
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -210,32 +208,6 @@ export default function AuthPage({ onSignIn }: AuthPageProps) {
               </button>
             </div>
           </div>
-
-          {isLogin && (
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="remember"
-                  checked={formData.rememberMe}
-                  onCheckedChange={(checked: boolean | "indeterminate") =>
-                    setFormData({ ...formData, rememberMe: Boolean(checked) })
-                  }
-                />
-                <label
-                  htmlFor="remember"
-                  className="font-['Poppins',sans-serif] text-[12px] text-black cursor-pointer"
-                >
-                  Remember me
-                </label>
-              </div>
-              <button
-                type="button"
-                className="font-['Poppins',sans-serif] text-[12px] text-black hover:underline"
-              >
-                Forgot Password ?
-              </button>
-            </div>
-          )}
 
           <div className="flex justify-center pt-4">
             <Button

@@ -54,7 +54,7 @@ const corsOptions: CorsOptions = {
 const app = express();
 
 app.use(cors(corsOptions));
-app.use(express.json());
+app.use(express.json({ limit: '256kb' }));
 
 /**
  * Lightweight liveness probe for Render health checks and pre-demo wake-up.

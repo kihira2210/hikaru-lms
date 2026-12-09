@@ -1,4 +1,4 @@
-import { MAX_CHUNK_WORDS, RETRY_CONTEXT_WORDS } from '../ai.config';
+import { MAX_CHUNK_WORDS, MIN_EVIDENCE_WORDS, RETRY_CONTEXT_WORDS } from '../ai.config';
 import { GeneratedQuestion, TextChunk, ValidationReport } from '../ai.types';
 
 /**
@@ -147,6 +147,16 @@ export function compressContext(text: string, maxWords: number = RETRY_CONTEXT_W
 }
 
 /**
+ * Counts the meaningful words of a quote: runs of Unicode letters or digits, so Vietnamese
+ * diacritics are kept while whitespace and punctuation are ignored.
+ * @param text - Quote to measure.
+ * @returns Number of letter/digit tokens.
+ */
+export function countEvidenceWords(text: string): number {
+  return text.match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
+}
+
+/**
  * Validates generated items against the schema and the source text.
  * @param items - Parsed candidate questions.
  * @param sourceText - Original source text used for evidence_quote grounding.
@@ -198,6 +208,9 @@ export function validateGeneratedContent(items: unknown[], sourceText: string): 
         throw new Error('Missing or invalid "evidence_quote" field.');
       }
       const normalizedQuote = q.evidence_quote.replace(/\s+/g, ' ').toLowerCase();
+      if (countEvidenceWords(normalizedQuote) < MIN_EVIDENCE_WORDS) {
+        throw new Error(`The evidence_quote must contain at least ${MIN_EVIDENCE_WORDS} words.`);
+      }
       if (!normalizedSource.includes(normalizedQuote)) {
         throw new Error('Generated evidence_quote does not exist in the source text (AI Hallucination).');
       }

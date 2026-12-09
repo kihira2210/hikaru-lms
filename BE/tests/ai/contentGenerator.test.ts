@@ -100,7 +100,7 @@ describe('callWithFallback', () => {
 
 describe('generateQuiz', () => {
   test('aggregates grounded questions, rejections, fallback flag and telemetry', async () => {
-    const llm = JSON.stringify([question('Photosynthesis converts light energy'), question('hallucinated quote')]);
+    const llm = JSON.stringify([question('Photosynthesis converts light energy'), question('an entirely hallucinated quote')]);
     const { module, repo, judge } = setup([llm]);
     const result = await module.generateQuiz('user-1', { sourceText: SOURCE, numberOfQuestions: 2, difficulty: 'NORMAL' });
 

@@ -4,6 +4,7 @@ import { AttemptAnalysisModule } from '../modules/AttemptAnalysisModule';
 import { UsageAndLogModule } from '../modules/UsageAndLogModule';
 import { AuthenticatedRequest } from '../../../middlewares/auth.middleware';
 import { HttpError } from '../../../utils/http.util';
+import { validateQuizGenPayload } from '../utils/quizGenPayload.util';
 
 /** Message thrown by AttemptAnalysisModule when the attempt is missing or owned by another user. */
 const ATTEMPT_ACCESS_ERROR = 'Attempt not found or access denied';
@@ -22,16 +23,17 @@ export class AIGeneratorController {
    */
   generateQuiz = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
     try {
-      const { payload } = req.body;
+      // 1. Reject malformed input (400) before any quota check or Gemini call
+      const payload = validateQuizGenPayload(req.body?.payload);
       // req.user! is guaranteed by the AuthenticatedRequest middleware
       const userId = req.user!.userId;
 
-      // 1. Delegate core logic to the module
+      // 2. Delegate core logic to the module
       const result = await this.contentGeneratorModule.generateQuiz(userId, payload);
 
       res.status(200).json({ success: true, data: result });
     } catch (error: any) {
-      // 2. 403 blocked / 429 quota from HttpError; timeouts map to 408 (preventing 504); other errors to 400
+      // 3. 400 invalid input / 403 blocked / 429 quota from HttpError; timeouts map to 408 (preventing 504); other errors to 400
       const message: string = error?.message ?? 'Quiz generation failed.';
       const statusCode = error instanceof HttpError ? error.statusCode : message.includes('Timeout') ? 408 : 400;
       res.status(statusCode).json({ success: false, message, data: null });

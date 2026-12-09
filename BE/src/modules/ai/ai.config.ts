@@ -27,3 +27,18 @@ export const GENERATION_CONFIG: GeminiGenerationConfig = {
 
 /** Minimum remaining budget required to start another LLM tier; below it Tier 3 is served directly. */
 export const MIN_LLM_CALL_MS = 3_000;
+
+/** Minimum trimmed length (characters) of the quiz-gen source text. */
+export const MIN_SOURCE_TEXT_LENGTH = 200;
+
+/** Maximum trimmed length (characters) of the quiz-gen source text. */
+export const MAX_SOURCE_TEXT_LENGTH = 50_000;
+
+/** Minimum number of questions accepted by one quiz-gen request. */
+export const MIN_QUESTIONS_COUNT = 1;
+
+/** Maximum number of questions accepted by one quiz-gen request (bounds parallel LLM calls per quota unit). */
+export const MAX_QUESTIONS_COUNT = 20;
+
+/** Minimum number of letter/digit tokens an evidence_quote must contain to count as grounding. */
+export const MIN_EVIDENCE_WORDS = 3;
