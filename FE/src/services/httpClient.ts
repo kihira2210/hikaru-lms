@@ -15,6 +15,12 @@ export const API_BASE_URL = (
   'http://localhost:5000/api/v1'
 ).replace(/\/+$/, '');
 
+/** Exact 403 message the backend auth middleware returns for LOCKED/BANNED accounts. */
+export const ACCOUNT_LOCKED_MESSAGE = 'This account has been locked. Please contact the administrator.';
+
+/** Window event fired when the backend revokes the current session; `detail.message` holds the reason. */
+export const SESSION_REVOKED_EVENT = 'hikaru:session-revoked';
+
 const ACCESS_TOKEN_KEY = 'hikaru_access_token';
 const REFRESH_TOKEN_KEY = 'hikaru_refresh_token';
 const USER_PROFILE_KEY = 'hikaru_user';
@@ -117,6 +123,11 @@ export async function apiRequest<T>(
   if (!response.ok || (payload && payload.success === false)) {
     const errorMessage =
       payload?.message || `HTTP Error ${response.status}: ${response.statusText}`;
+    // Only the exact lock message revokes the session; RBAC and AI-quota 403s must not sign the user out
+    if (response.status === 403 && errorMessage === ACCOUNT_LOCKED_MESSAGE) {
+      tokenStorage.clearSession();
+      window.dispatchEvent(new CustomEvent(SESSION_REVOKED_EVENT, { detail: { message: errorMessage } }));
+    }
     throw new ApiError(errorMessage, response.status);
   }
 

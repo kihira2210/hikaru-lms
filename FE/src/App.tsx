@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import DocumentViewer from "./components/view/ViewDocument";
 import ViewQuiz from "./components/view/ViewQuiz";
 import ViewAttemptResult from "./components/view/ViewAttemptResult";
@@ -18,7 +19,7 @@ import CourseDetail from "./components/user/CourseDetail";
 import OrganizationCourses from "./components/user/OrganizationCourses";
 import ContentEditorPage, { EDIT_ROUTES, editKindOf } from "./components/edit/ContentEditorPage";
 import type { ContentKind } from "./types/content";
-import { tokenStorage } from "./services/httpClient";
+import { ACCOUNT_LOCKED_MESSAGE, SESSION_REVOKED_EVENT, tokenStorage } from "./services/httpClient";
 
 /** Back-button label of CourseDetail for each origin screen. */
 const COURSE_BACK_LABELS: Record<string, string> = {
@@ -68,6 +69,21 @@ export default function App() {
     setIsAuthenticated(false);
     setCurrentPage("signin");
   };
+
+  // Sign out at once when any API call reports that the account was locked mid-session
+  useEffect(() => {
+    const onSessionRevoked = (event: Event) => {
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message || ACCOUNT_LOCKED_MESSAGE;
+      setCurrentUser({ name: "", email: "", avatar: "" });
+      setSelectedContentId(null);
+      setIsAuthenticated(false);
+      setCurrentPage("signin");
+      // A fixed toast id collapses parallel 403 responses into a single notification
+      toast.error(message, { id: SESSION_REVOKED_EVENT });
+    };
+    window.addEventListener(SESSION_REVOKED_EVENT, onSessionRevoked);
+    return () => window.removeEventListener(SESSION_REVOKED_EVENT, onSessionRevoked);
+  }, []);
 
   /** Viewer and editor pages never become a "return to" target of each other. */
   const isContentPage = (page: string) => page.startsWith("view-") || page.startsWith("edit-");
