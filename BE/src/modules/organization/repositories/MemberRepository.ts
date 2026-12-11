@@ -38,6 +38,17 @@ export class MemberRepository {
   }
 
   /**
+   * Checks whether the user holds at least one ACTIVE membership (organization- or course-level) in an organization.
+   * @param userId - User ID.
+   * @param orgId - Organization ID.
+   * @returns `true` when an ACTIVE membership row exists.
+   */
+  async hasActiveOrgMembership(userId: string, orgId: string): Promise<boolean> {
+    const row = await prisma.member.findFirst({ where: { userId, orgId, status: ACTIVE_STATUS }, select: { id: true } });
+    return row !== null;
+  }
+
+  /**
    * Finds a membership row by ID.
    * @param memberId - Member ID.
    */

@@ -1,7 +1,7 @@
 import { CourseRepository } from '../repositories/CourseRepository';
 import { MemberRepository } from '../repositories/MemberRepository';
 import { OrganizationRepository } from '../repositories/OrganizationRepository';
-import { RolePermissionModule } from './RolePermissionModule';
+import { RolePermissionModule, isSystemAdmin } from './RolePermissionModule';
 import { toCourseView } from './coursePresenter';
 import { attachCourseMemberCounts, courseOwnerIds } from './memberCounts';
 import { ACTIVE_STATUS, Actor, COURSE_STATUSES, CourseCreatePayload, CourseUpdatePayload } from '../organization.types';
@@ -34,21 +34,34 @@ export class CourseModule {
    * @param courseId - Course ID from the route.
    * @returns The public course view (with `myRole`).
    * @throws HttpError(404) when the course is missing or belongs to another organization.
+   * @throws HttpError(403) when the caller has no contextual role (Owner / Co-Instructor / Student) in the course.
    */
   async getCourseInOrganization(actor: Actor, orgId: string, courseId: string) {
     const course = await this.courseRepository.findById(courseId, actor.userId);
     if (!course || course.organizationId !== orgId) throw HttpError.notFound('Course not found in this organization.');
     const [counted] = await attachCourseMemberCounts([course], this.memberRepository);
-    return { ...toCourseView(counted, actor), ownerIds: courseOwnerIds(course) };
+    const view = toCourseView(counted, actor);
+    // System admins and organization owners resolve to OWNER; unrelated users resolve to null
+    if (!view.myRole) throw HttpError.forbidden('You are not a member of this course.');
+    return { ...view, ownerIds: courseOwnerIds(course) };
   }
 
   /**
    * Lists all courses of an organization with the caller's `myRole`.
    * @param actor - Authenticated caller.
    * @param orgId - Organization ID.
+   * @returns Course views of the organization.
+   * @throws HttpError(404) when the organization does not exist.
+   * @throws HttpError(403) when the caller is neither a system admin, the owner, nor an active member.
    */
   async getCoursesByOrganization(actor: Actor, orgId: string) {
-    if (!(await this.orgRepository.findById(orgId))) throw HttpError.notFound('Organization not found.');
+    const org = await this.orgRepository.findById(orgId);
+    if (!org) throw HttpError.notFound('Organization not found.');
+    const allowed =
+      isSystemAdmin(actor) ||
+      org.ownerId === actor.userId ||
+      (await this.memberRepository.hasActiveOrgMembership(actor.userId, orgId));
+    if (!allowed) throw HttpError.forbidden('You are not a member of this organization.');
     const courses = await this.courseRepository.findByOrganizationId(orgId, actor.userId);
     const counted = await attachCourseMemberCounts(courses, this.memberRepository);
     return counted.map((course) => toCourseView(course, actor));
