@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../ui/select";
-import { AlertTriangle, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
+import { AlertTriangle, Info, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import type { BloomLevel } from "../../../services/apiClient";
 import type { AIQuizGeneration } from "./useAIQuizGeneration";
 import { BLOOM_LABELS, QUIZ_COLOR } from "./quiz.types";
@@ -49,10 +49,14 @@ export default function AIGeneratePanel({ form, onFormChange, generation, onGene
     form.numberOfQuestions >= MIN_QUESTIONS &&
     form.numberOfQuestions <= MAX_QUESTIONS;
   const canGenerate = isSourceValid && isCountValid && !isLoading;
-  const showPartialWarning =
-    status === "success" &&
-    lastResult &&
-    (lastResult.usedFallback || lastResult.generatedCount < lastResult.requestedCount);
+  // Distinguish questions by the resilience tier that produced them.
+  const isSuccess = status === "success" && !!lastResult;
+  const questions = lastResult?.questions ?? [];
+  const hasFallback = questions.some((q) => q.source === "FALLBACK_CACHE");
+  const hasRetry = questions.some((q) => q.source === "LLM_RETRY");
+  const isShortfall = !!lastResult && lastResult.generatedCount < lastResult.requestedCount;
+  const showPartialWarning = isSuccess && (hasFallback || (!hasRetry && isShortfall));
+  const showRetryNotice = isSuccess && !hasFallback && hasRetry;
 
   return (
     <div className="space-y-6" data-testid="ai-generate-panel">
@@ -170,7 +174,17 @@ export default function AIGeneratePanel({ form, onFormChange, generation, onGene
           <AlertTitle>Partial result</AlertTitle>
           <AlertDescription>
             Generated {lastResult!.generatedCount} of {lastResult!.requestedCount} questions
-            {lastResult!.usedFallback ? " (some came from the fallback cache)" : ""}. Review carefully.
+            {hasFallback ? " (some came from the fallback cache)" : ""}. Review carefully.
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {showRetryNotice && (
+        <Alert data-testid="ai-retry-notice" className="border-blue-200 bg-blue-50 text-blue-800">
+          <Info className="h-4 w-4" />
+          <AlertDescription>
+            Generated {lastResult!.generatedCount} of {lastResult!.requestedCount} questions (recovered automatically
+            via Tier-2 retry). Review before saving.
           </AlertDescription>
         </Alert>
       )}
