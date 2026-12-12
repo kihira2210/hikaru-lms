@@ -17,6 +17,29 @@ export interface StudyItem {
   onClick?: () => void;
 }
 
+/** Viewer a recommended material returns to on "Back" instead of its default origin. */
+export interface MaterialReturnTarget {
+  page: string;
+  contentId: string;
+}
+
+/** Navigation payload opening a material viewer with an explicit return target. */
+export interface MaterialNavigation {
+  id: string;
+  returnTo: MaterialReturnTarget;
+}
+
+/**
+ * Builds the payload that opens a recommended material and returns to its attempt result.
+ * @param materialId - ID of the document or flashcard deck to open.
+ * @param attemptId - Attempt whose result screen "Back" should reopen.
+ * @returns Payload accepted by `onNavigate` for viewer routes.
+ */
+export const openFromAttempt = (materialId: string, attemptId: string): MaterialNavigation => ({
+  id: materialId,
+  returnTo: { page: "view-attempt", contentId: attemptId },
+});
+
 interface RelatedStudyMaterialProps {
   items?: StudyItem[];
   title?: string;

@@ -5,6 +5,7 @@ import ViewQuiz from "./components/view/ViewQuiz";
 import ViewAttemptResult from "./components/view/ViewAttemptResult";
 import VideoViewer from "./components/view/ViewVideo";
 import FlashcardViewer from "./components/view/ViewFlashcard";
+import type { MaterialNavigation, MaterialReturnTarget } from "./components/shared/RelatedStudyMaterial";
 import AuthPage from "./components/AuthPage";
 import AdminOrganizations from "./components/admin/AdminOrganizations";
 import AdminManageUsers from "./components/admin/AdminManageUsers";
@@ -50,6 +51,8 @@ export default function App() {
   const [quickCreateCourseId, setQuickCreateCourseId] = useState<string | null>(null);
   // List screen CourseDetail's "Back" button returns to
   const [courseReturnPage, setCourseReturnPage] = useState("home");
+  // Attempt result a recommended material's "Back" reopens (null = use viewerReturnPage)
+  const [materialReturn, setMaterialReturn] = useState<MaterialReturnTarget | null>(null);
   // Page a full-screen editor returns to (a viewer, CourseDetail, Library or History)
   const [editorReturnPage, setEditorReturnPage] = useState("home");
 
@@ -99,7 +102,10 @@ export default function App() {
         setCourseReturnPage(currentPage);
       }
     } else if (isContentPage(page) && data) {
-      setSelectedContentId(String(data));
+      const nav = typeof data === "object" ? (data as MaterialNavigation) : null;
+      setSelectedContentId(String(nav ? nav.id : data));
+      // Only viewer entries reset the target, so an editor round-trip keeps it
+      if (page.startsWith("view-")) setMaterialReturn(nav?.returnTo ?? null);
     } else if (page === "organization-courses" && data) {
       setSelectedOrganization(data);
     } else if (page === "quick-create") {
@@ -128,12 +134,23 @@ export default function App() {
     }
   };
 
+  /** Leaves a viewer: back to the attempt result it was recommended from, else to its origin page. */
+  const handleViewerBack = () => {
+    if (materialReturn && currentPage !== materialReturn.page) {
+      setSelectedContentId(materialReturn.contentId);
+      setCurrentPage(materialReturn.page);
+    } else {
+      setCurrentPage(viewerReturnPage);
+    }
+    setMaterialReturn(null);
+  };
+
   /** Renders the content viewer for the selected item, or falls back to History. */
   const renderViewer = () => {
     if (!selectedContentId) return <UserHistory {...common} />;
     /** Every viewer opens the same full-screen editor route of its kind. */
     const editAs = (kind: ContentKind) => (id: string) => navigateTo(EDIT_ROUTES[kind], id);
-    const viewerProps = { ...common, contentId: selectedContentId, onBack: () => setCurrentPage(viewerReturnPage), isAdmin: false };
+    const viewerProps = { ...common, contentId: selectedContentId, onBack: handleViewerBack, isAdmin: false };
     switch (currentPage) {
       case "view-quiz":
         return <ViewQuiz {...viewerProps} onEdit={editAs("quiz")} />;

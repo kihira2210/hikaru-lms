@@ -4,7 +4,7 @@ import { Label } from "../ui/label";
 import { AlertCircle, Check, Undo2, ChevronLeft, ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "../ui/alert";
 import NavigationHeader from "../shared/NavigationHeader";
-import RelatedStudyMaterial, { StudyItem } from "../shared/RelatedStudyMaterial";
+import RelatedStudyMaterial, { StudyItem, openFromAttempt } from "../shared/RelatedStudyMaterial";
 import { RecommendedMaterial } from "../../services/apiClient";
 import EditContentButton from "../shared/EditContentButton";
 import BackButton from "../shared/BackButton";
@@ -85,8 +85,11 @@ export default function ViewQuiz({ contentId, onBack, onEdit, onNavigate, onSign
     analysis.reset();
   };
 
-  /** Opens a recommended material in its matching viewer. */
-  const openMaterial = (material: RecommendedMaterial) => onNavigate?.(MATERIAL_ROUTES[material.kind], material.id);
+  /** Opens a recommended material; its "Back" returns to this attempt's result screen. */
+  const openMaterial = (material: RecommendedMaterial) => {
+    const attemptId = submission.attemptId;
+    onNavigate?.(MATERIAL_ROUTES[material.kind], attemptId ? openFromAttempt(material.id, String(attemptId)) : material.id);
+  };
 
   const studyItems = useMemo(
     () => (analysis.result ? toStudyItems(analysis.result.knowledge_gaps, openMaterial) : DEFAULT_STUDY_ITEMS),

@@ -8,6 +8,7 @@ import { Badge } from "../ui/badge";
 import { Input } from "../ui/input";
 import { Alert, AlertDescription } from "../ui/alert";
 import { errorMessage } from "../shared/ModalShell";
+import IconTile from "../shared/IconTile";
 import { deleteAdminOrg, getAdminOrgs, verifyAdminOrg, type AdminOrganizationDto } from "../../services/adminApi";
 
 interface AdminOrganizationsProps {
@@ -85,9 +86,7 @@ export default function AdminOrganizations({ onNavigate, onSignOut, currentUser 
     <Card key={org.id} className="p-8 rounded-[20px] shadow-[0px_18.83px_47.08px_0px_rgba(47,50,125,0.1)]" data-testid={`admin-org-card-${org.id}`}>
       <div className="flex items-start justify-between mb-6" style={{ gap: 16 }}>
         <div className="flex items-center gap-4" style={{ minWidth: 0 }}>
-          <div className="p-4 bg-[#49bbbd] bg-opacity-10 rounded-[12px]">
-            <Building2 className="size-8 text-[#49bbbd]" />
-          </div>
+          <IconTile icon={Building2} color="#49bbbd" size={56} />
           <div style={{ minWidth: 0 }}>
             <h2 className={`${FONT} text-[24px] text-[#252641] mb-1`}>{org.name}</h2>
             <p className={`${FONT} text-[14px] text-[#696984]`}>Owner: {org.owner?.email ?? org.ownerId}</p>

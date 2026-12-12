@@ -6,7 +6,7 @@ import { Badge } from "../ui/badge";
 import { Alert, AlertDescription } from "../ui/alert";
 import NavigationHeader from "../shared/NavigationHeader";
 import BackButton from "../shared/BackButton";
-import RelatedStudyMaterial from "../shared/RelatedStudyMaterial";
+import RelatedStudyMaterial, { openFromAttempt } from "../shared/RelatedStudyMaterial";
 import type { RecommendedMaterial } from "../../services/apiClient";
 import { formatDate } from "../shared/contentTypeMeta";
 import QuizNavigationPanel from "./quiz-analysis/QuizNavigationPanel";
@@ -45,8 +45,9 @@ export default function ViewAttemptResult({ contentId, onBack, onNavigate, onSig
     void analysis.analyze();
   }, [detail, analysis]);
 
-  /** Opens a recommended material in its matching viewer. */
-  const openMaterial = (material: RecommendedMaterial) => onNavigate?.(MATERIAL_ROUTES[material.kind], material.id);
+  /** Opens a recommended material; its "Back" returns to this attempt result. */
+  const openMaterial = (material: RecommendedMaterial) =>
+    onNavigate?.(MATERIAL_ROUTES[material.kind], openFromAttempt(material.id, contentId));
   const studyItems = useMemo(
     () => (analysis.result ? toStudyItems(analysis.result.knowledge_gaps, openMaterial) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
