@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import DocumentViewer from "./components/view/ViewDocument";
 import ViewQuiz from "./components/view/ViewQuiz";
 import ViewAttemptResult from "./components/view/ViewAttemptResult";
@@ -7,9 +6,7 @@ import VideoViewer from "./components/view/ViewVideo";
 import FlashcardViewer from "./components/view/ViewFlashcard";
 import type { MaterialNavigation, MaterialReturnTarget } from "./components/shared/RelatedStudyMaterial";
 import AuthPage from "./components/AuthPage";
-import AdminOrganizations from "./components/admin/AdminOrganizations";
-import AdminManageUsers from "./components/admin/AdminManageUsers";
-import AdminReport from "./components/admin/AdminReport";
+import AdminWorkspace from "./components/admin/AdminWorkspace";
 import UserMyOrganization from "./components/user/UserMyOrganization";
 import UserQuickCreate from "./components/user/UserQuickCreate";
 import UserDashboard from "./components/user/UserDashboard";
@@ -20,8 +17,10 @@ import CourseDetail from "./components/user/CourseDetail";
 import OrganizationCourses from "./components/user/OrganizationCourses";
 import ContentEditorPage, { EDIT_ROUTES, editKindOf } from "./components/edit/ContentEditorPage";
 import type { ContentKind } from "./types/content";
-import { ACCOUNT_LOCKED_MESSAGE, SESSION_REVOKED_EVENT, tokenStorage } from "./services/httpClient";
-import { restoreSession } from "./services/sessionRestore";
+import { tokenStorage } from "./services/httpClient";
+import { buildUrlFromRoute, defaultRoute, writeUrl, type RouteState } from "./services/urlRouter";
+import { routeFromSnapshot, useHistorySync } from "./components/shared/useHistorySync";
+import { useSessionLifecycle } from "./components/shared/useSessionLifecycle";
 import SessionRestoreScreen from "./components/shared/SessionRestoreScreen";
 
 /** Back-button label of CourseDetail for each origin screen. */
@@ -38,8 +37,6 @@ const COURSE_BACK_LABELS: Record<string, string> = {
  */
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  // True while stored tokens are verified after a reload (F5), to avoid flashing AuthPage
-  const [isRestoringSession, setIsRestoringSession] = useState(() => tokenStorage.hasStoredSession());
   const [userRole, setUserRole] = useState<"admin" | "user">("user");
   const [currentUser, setCurrentUser] = useState(() => {
     const stored = tokenStorage.getStoredUser();
@@ -60,13 +57,32 @@ export default function App() {
   // Page a full-screen editor returns to (a viewer, CourseDetail, Library or History)
   const [editorReturnPage, setEditorReturnPage] = useState("home");
 
-  const handleSignIn = (role: "admin" | "user", user?: any) => {
+  /** Applies a URL-derived route to the navigation state (F5 deep link, Back/Forward). */
+  const applyRoute = (route: RouteState) => {
+    const { page, orgId, courseId, contentId, fromAttempt } = route;
+    setCurrentPage(page);
+    if (page === "organization-courses" && orgId) setSelectedOrganization((prev: any) => (prev?.id === orgId ? prev : { id: orgId }));
+    if (page === "course-detail" && courseId) {
+      const isSame = (prev: any) => String(prev?.id) === courseId && prev?.orgId === orgId;
+      // A course opened straight from the URL returns to the Courses list
+      setSelectedCourse((prev: any) => (isSame(prev) ? prev : { id: courseId, orgId }));
+      if (!isSame(selectedCourse)) setCourseReturnPage("course");
+    }
+    if (contentId) setSelectedContentId(contentId);
+    if (page.startsWith("view-")) setMaterialReturn(fromAttempt ? { page: "view-attempt", contentId: fromAttempt } : null);
+    if (page === "quick-create") setQuickCreateCourseId(courseId ?? null);
+  };
+
+  /** Opens a workspace after sign-in or session restore, on the given route or its landing page. */
+  const handleSignIn = (role: "admin" | "user", user?: any, route?: RouteState) => {
     if (user) {
       setCurrentUser({ name: user.fullName || user.email || "User", email: user.email || "", avatar: user.avatarUrl || "" });
     }
+    const target = route ?? defaultRoute(role);
     setIsAuthenticated(true);
     setUserRole(role);
-    setCurrentPage("home");
+    applyRoute(target);
+    writeUrl(buildUrlFromRoute(target), "replace");
   };
 
   /** Refreshes the cached display name after the user edits their profile. */
@@ -83,34 +99,17 @@ export default function App() {
   /** Signs out: wipes both tokens and the cached profile so a reload stays on AuthPage. */
   const handleSignOut = () => { tokenStorage.clearSession(); resetToSignIn(); };
 
-  // Restore the stored session once on mount (refreshes an expired access token if needed)
-  useEffect(() => {
-    if (!isRestoringSession) return;
-    let cancelled = false;
-    restoreSession().then((restored) => {
-      if (cancelled) return;
-      if (restored) handleSignIn(restored.workspace, restored.user);
-      setIsRestoringSession(false);
-    });
-    return () => { cancelled = true; };
-  }, []);
-
-  // Sign out at once when the account is locked or the refresh token is no longer valid
-  useEffect(() => {
-    const onSessionRevoked = (event: Event) => {
-      const message = (event as CustomEvent<{ message?: string }>).detail?.message || ACCOUNT_LOCKED_MESSAGE;
-      resetToSignIn();
-      // A fixed toast id collapses parallel 403 responses into a single notification
-      toast.error(message, { id: SESSION_REVOKED_EVENT });
-    };
-    window.addEventListener(SESSION_REVOKED_EVENT, onSessionRevoked);
-    return () => window.removeEventListener(SESSION_REVOKED_EVENT, onSessionRevoked);
-  }, []);
+  const isRestoringSession = useSessionLifecycle({
+    onRestored: ({ workspace, user }, route) => handleSignIn(workspace, user, route ?? undefined),
+    onRevoked: resetToSignIn,
+  });
 
   /** Viewer and editor pages never become a "return to" target of each other. */
   const isContentPage = (page: string) => page.startsWith("view-") || page.startsWith("edit-");
 
-  const navigateTo = (page: string, data?: any) => {
+  const navigateTo = (target: string, data?: any) => {
+    // "home" (logo, back links) resolves to the landing page of the current workspace
+    const page = target === "home" ? defaultRoute(userRole).page : target;
     if (page.startsWith("view-") && !isContentPage(currentPage)) setViewerReturnPage(currentPage);
     if (page.startsWith("edit-") && !currentPage.startsWith("edit-")) setEditorReturnPage(currentPage);
     setCurrentPage(page);
@@ -133,26 +132,20 @@ export default function App() {
     }
   };
 
+  // Mirror the navigation state into the address bar and follow Back/Forward
+  useHistorySync({
+    active: !isRestoringSession,
+    isAuthenticated,
+    workspace: userRole,
+    url: buildUrlFromRoute(routeFromSnapshot({ workspace: userRole, page: currentPage, selectedOrganization, selectedCourse, selectedContentId, quickCreateCourseId, materialReturn })),
+    onPopRoute: applyRoute,
+  });
+
   if (isRestoringSession) return <SessionRestoreScreen />;
   if (!isAuthenticated) return <AuthPage onSignIn={handleSignIn} />;
 
   const common = { onNavigate: navigateTo, onSignOut: handleSignOut, currentUser };
   const settings = <UserSettings {...common} onProfileUpdated={handleProfileUpdated} isAdmin={userRole === "admin"} />;
-
-  /** Admin workspace: Organizations, Manage Users, Reports and Settings (home = Reports overview). */
-  const renderAdminPage = () => {
-    switch (currentPage) {
-      case "organization":
-        return <AdminOrganizations {...common} />;
-      case "manage-users":
-        return <AdminManageUsers {...common} />;
-      case "settings":
-      case "profile":
-        return settings;
-      default:
-        return <AdminReport {...common} />;
-    }
-  };
 
   /** Leaves a viewer: back to the attempt result it was recommended from, else to its origin page. */
   const handleViewerBack = () => {
@@ -231,6 +224,7 @@ export default function App() {
       case "quick-create":
         return (
           <UserQuickCreate
+            key={quickCreateCourseId ?? "no-course"}
             {...common}
             initialCourseId={quickCreateCourseId ?? undefined}
             onReturnToCourse={quickCreateCourseId ? () => setCurrentPage("course-detail") : undefined}
@@ -247,5 +241,5 @@ export default function App() {
     }
   };
 
-  return <div className="min-h-screen bg-white">{userRole === "admin" ? renderAdminPage() : renderUserPage()}</div>;
+  return <div className="min-h-screen bg-white">{userRole === "admin" ? <AdminWorkspace page={currentPage} common={common} settings={settings} /> : renderUserPage()}</div>;
 }

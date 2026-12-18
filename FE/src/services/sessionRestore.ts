@@ -4,9 +4,9 @@
  */
 import { apiRequest, tokenStorage, type HikaruUser } from './httpClient';
 import { isPlatformAdmin } from './permissions';
+import type { Workspace } from './urlRouter';
 
-/** Workspace opened for a restored session. */
-export type Workspace = 'admin' | 'user';
+export type { Workspace } from './urlRouter';
 
 /** Verified session: the fresh profile and the workspace matching its current role. */
 export interface RestoredSession {

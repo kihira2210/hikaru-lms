@@ -100,6 +100,17 @@ export async function apiRequest<T>(
 }
 
 /**
+ * Checks whether a failed request means the resource is missing or no longer accessible
+ * (404 / RBAC 403), excluding the locked-account 403 that already revoked the session.
+ * @param err - Error thrown by `apiRequest`.
+ * @returns True for "not found / forbidden" failures.
+ */
+export function isAccessDenied(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  return err.status === 404 || (err.status === 403 && err.message !== ACCOUNT_LOCKED_MESSAGE);
+}
+
+/**
  * Serializes query parameters, skipping `undefined`, `null` and empty strings.
  * @param params - Flat key/value map.
  * @returns A query string including the leading `?`, or an empty string.

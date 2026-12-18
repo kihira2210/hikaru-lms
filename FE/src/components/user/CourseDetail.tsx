@@ -50,7 +50,13 @@ type CourseTab = "materials" | "members";
  */
 export default function CourseDetail({ course, onNavigate, onSignOut, currentUser, onBack, backLabel = "Back to My Courses" }: CourseDetailProps) {
   const courseId = course?.id != null ? String(course.id) : null;
-  const { meta, items, attemptedQuizIds, isLoading, error, reload, removeItem } = useCourseDetail(courseId, course?.orgId);
+  // A missing or forbidden course (stale URL) returns to the parent list with one toast
+  const handleAccessDenied = () => {
+    toast.error("Course not found or you no longer have access.");
+    if (onBack) onBack();
+    else onNavigate("course");
+  };
+  const { meta, items, attemptedQuizIds, isLoading, error, reload, removeItem } = useCourseDetail(courseId, course?.orgId, handleAccessDenied);
   const [tab, setTab] = useState<CourseTab>("materials");
   const myRole = meta?.myRole ?? null;
   const canManage = canManageCourse(myRole);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, Plus } from "lucide-react";
 import { toast } from "sonner";
 import NavigationHeader from "../shared/NavigationHeader";
@@ -9,10 +9,11 @@ import { errorMessage } from "../shared/ModalShell";
 import CourseCard from "./CourseCard";
 import JoinCourseForm from "./JoinCourseForm";
 import { orgApi, type CourseDto, type OrganizationDto } from "../../services/orgApi";
+import { isAccessDenied } from "../../services/httpClient";
 
 interface OrganizationCoursesProps {
-  /** Organization scope; `null` lists every course of the user (top-nav "Courses"). */
-  organization: { id: string; name: string } | null;
+  /** Organization scope; `null` lists every course of the user (top-nav "Courses"). The name is resolved when absent (deep link). */
+  organization: { id: string; name?: string } | null;
   onNavigate: (page: string, data?: any) => void;
   onSignOut: () => void;
   currentUser: { name: string; email: string; avatar?: string };
@@ -34,6 +35,10 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editing, setEditing] = useState<CourseDto | null>(null);
   const orgId = organization?.id ?? null;
+  // Organization name resolved from the API when the screen is opened from a URL
+  const [resolvedOrgName, setResolvedOrgName] = useState<string | null>(null);
+  const navigateRef = useRef(onNavigate);
+  navigateRef.current = onNavigate;
   // Create Course is offered in owned organizations only (scoped: that org; unscoped: any owned org)
   const creatableOrgs = orgId ? ownedOrgs.filter((o) => o.id === orgId) : ownedOrgs;
 
@@ -46,9 +51,19 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
       const mine = await orgApi.getMyOrganizations();
       setOwnedOrgs(mine.organizations.filter((o) => o.isOwner));
       // 2. Scoped screens list every course of the organization
-      setCourses(orgId ? await orgApi.getOrganizationCourses(orgId) : mine.courses);
+      const list = orgId ? await orgApi.getOrganizationCourses(orgId) : mine.courses;
+      setCourses(list);
+      // 3. Without a name in memory (F5 on a deep link), take it from the loaded data
+      const named = mine.organizations.find((o) => o.id === orgId)?.name ?? list[0]?.organization?.name;
+      setResolvedOrgName(named ?? null);
     } catch (err) {
       console.error("Failed to load courses", err);
+      // 4. A missing or forbidden organization sends the user back to the organization list
+      if (orgId && isAccessDenied(err)) {
+        toast.error("Organization not found or you no longer have access.");
+        navigateRef.current("organization");
+        return;
+      }
       setError(errorMessage(err, "Failed to load courses."));
     } finally {
       setIsLoading(false);
@@ -138,7 +153,7 @@ export default function OrganizationCourses({ organization, onNavigate, onSignOu
             <div className="flex items-end justify-between" style={{ gap: 24, flexWrap: "wrap" }}>
               <div>
                 <h1 className={`${FONT} text-[44px] text-[#2f327d] mb-4`} data-testid="org-courses-title">
-                  {orgId ? `${organization?.name ?? "Organization"} - Courses` : "My Courses"}
+                  {orgId ? `${organization?.name ?? resolvedOrgName ?? "Organization"} - Courses` : "My Courses"}
                 </h1>
                 <p className={`${FONT} text-[20px] text-[#696984]`}>
                   {orgId ? "Courses offered by this organization" : "Courses you own, co-teach or study"}

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { contentApi } from "../../services/contentApi";
 import { orgApi, type CourseDto } from "../../services/orgApi";
 import { mapSummaryToLibraryItem, type LibraryItem } from "../shared/useContentLibrary";
 import { errorMessage } from "../shared/ModalShell";
+import { isAccessDenied } from "../../services/httpClient";
 
 /** Maximum number of course materials loaded at once (no pagination UI yet). */
 const COURSE_PAGE_SIZE = 100;
@@ -23,9 +24,12 @@ async function resolveOrgId(courseId: string): Promise<string | null> {
  * (GET /org/:id/course/:cid), the course materials and the learner's attempted quizzes.
  * @param courseId - Course ID (null when no course is selected).
  * @param orgIdHint - Organization ID passed by the opening screen, if known.
+ * @param onAccessDenied - Called instead of showing an error when the course is missing or forbidden.
  * @returns Course metadata, materials, attempted quiz IDs, status flags and helpers.
  */
-export function useCourseDetail(courseId: string | null, orgIdHint?: string) {
+export function useCourseDetail(courseId: string | null, orgIdHint?: string, onAccessDenied?: () => void) {
+  const accessDeniedRef = useRef(onAccessDenied);
+  accessDeniedRef.current = onAccessDenied;
   const [meta, setMeta] = useState<CourseDto | null>(null);
   const [items, setItems] = useState<LibraryItem[]>([]);
   const [attemptedQuizIds, setAttemptedQuizIds] = useState<Set<string>>(new Set());
@@ -53,6 +57,11 @@ export function useCourseDetail(courseId: string | null, orgIdHint?: string) {
       setMeta(orgId ? await orgApi.getCourseDetail(orgId, courseId) : null);
     } catch (err) {
       console.error("Failed to load course", err);
+      // 4. A missing or forbidden course (e.g. a stale deep link) is handed to the screen
+      if (isAccessDenied(err) && accessDeniedRef.current) {
+        accessDeniedRef.current();
+        return;
+      }
       setError(errorMessage(err, "Failed to load course content."));
     } finally {
       setIsLoading(false);
