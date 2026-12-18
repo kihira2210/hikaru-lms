@@ -21,6 +21,8 @@ import OrganizationCourses from "./components/user/OrganizationCourses";
 import ContentEditorPage, { EDIT_ROUTES, editKindOf } from "./components/edit/ContentEditorPage";
 import type { ContentKind } from "./types/content";
 import { ACCOUNT_LOCKED_MESSAGE, SESSION_REVOKED_EVENT, tokenStorage } from "./services/httpClient";
+import { restoreSession } from "./services/sessionRestore";
+import SessionRestoreScreen from "./components/shared/SessionRestoreScreen";
 
 /** Back-button label of CourseDetail for each origin screen. */
 const COURSE_BACK_LABELS: Record<string, string> = {
@@ -36,6 +38,8 @@ const COURSE_BACK_LABELS: Record<string, string> = {
  */
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  // True while stored tokens are verified after a reload (F5), to avoid flashing AuthPage
+  const [isRestoringSession, setIsRestoringSession] = useState(() => tokenStorage.hasStoredSession());
   const [userRole, setUserRole] = useState<"admin" | "user">("user");
   const [currentUser, setCurrentUser] = useState(() => {
     const stored = tokenStorage.getStoredUser();
@@ -68,19 +72,34 @@ export default function App() {
   /** Refreshes the cached display name after the user edits their profile. */
   const handleProfileUpdated = (fullName: string) => setCurrentUser((prev) => ({ ...prev, name: fullName }));
 
-  const handleSignOut = () => {
+  /** Drops all signed-in UI state and shows the sign-in screen. */
+  const resetToSignIn = () => {
+    setCurrentUser({ name: "", email: "", avatar: "" });
+    setSelectedContentId(null);
     setIsAuthenticated(false);
     setCurrentPage("signin");
   };
 
-  // Sign out at once when any API call reports that the account was locked mid-session
+  /** Signs out: wipes both tokens and the cached profile so a reload stays on AuthPage. */
+  const handleSignOut = () => { tokenStorage.clearSession(); resetToSignIn(); };
+
+  // Restore the stored session once on mount (refreshes an expired access token if needed)
+  useEffect(() => {
+    if (!isRestoringSession) return;
+    let cancelled = false;
+    restoreSession().then((restored) => {
+      if (cancelled) return;
+      if (restored) handleSignIn(restored.workspace, restored.user);
+      setIsRestoringSession(false);
+    });
+    return () => { cancelled = true; };
+  }, []);
+
+  // Sign out at once when the account is locked or the refresh token is no longer valid
   useEffect(() => {
     const onSessionRevoked = (event: Event) => {
       const message = (event as CustomEvent<{ message?: string }>).detail?.message || ACCOUNT_LOCKED_MESSAGE;
-      setCurrentUser({ name: "", email: "", avatar: "" });
-      setSelectedContentId(null);
-      setIsAuthenticated(false);
-      setCurrentPage("signin");
+      resetToSignIn();
       // A fixed toast id collapses parallel 403 responses into a single notification
       toast.error(message, { id: SESSION_REVOKED_EVENT });
     };
@@ -114,6 +133,7 @@ export default function App() {
     }
   };
 
+  if (isRestoringSession) return <SessionRestoreScreen />;
   if (!isAuthenticated) return <AuthPage onSignIn={handleSignIn} />;
 
   const common = { onNavigate: navigateTo, onSignOut: handleSignOut, currentUser };
